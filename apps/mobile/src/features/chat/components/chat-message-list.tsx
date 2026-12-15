@@ -7,6 +7,7 @@ import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
 import type { AnchoredEndSpaceConfig } from "@legendapp/list/react-native";
 import { useIsFocused } from "expo-router";
 import { Button, Spinner, Typography } from "heroui-native";
+import ArrowLeftRight from "lucide-react-native/icons/arrow-left-right";
 import CircleX from "lucide-react-native/icons/circle-x";
 import CornerUpRight from "lucide-react-native/icons/corner-up-right";
 import GitFork from "lucide-react-native/icons/git-fork";
@@ -781,6 +782,8 @@ const MessageRow = memo(function MessageRow({
       <ContextResetMarkerRow key={message.id} muted={muted} />
     ) : message.kind === "no-answer" ? (
       <NoAnswerNotice key={message.id} text={message.text} />
+    ) : message.kind === "model-switch" ? (
+      <ModelSwitchNotice key={message.id} text={message.text} />
     ) : message.kind === "app-suggestion" ? (
       <ChatAppSuggestion key={message.id} serverId={serverId} messageId={message.id} appId={message.appId} />
     ) : message.kind === "mcp-sign-in" ? (
@@ -1330,6 +1333,20 @@ function NoAnswerNotice({ text }: { text: string }) {
     <View accessible accessibilityLabel={notice} className="flex-row items-start gap-1.5 self-start px-1">
       <TriangleAlert size={14} color={String(warning)} strokeWidth={2} style={{ marginTop: 2 }} />
       <Typography.Paragraph type="body-xs" numberOfLines={6} className="shrink text-warning-text">
+        {notice}
+      </Typography.Paragraph>
+    </View>
+  );
+}
+
+function ModelSwitchNotice({ text }: { text: string }) {
+  const { sourceText } = useText();
+  const [muted] = useCSSVariable(["--codebot-text-secondary"]);
+  const notice = sourceText(text);
+  return (
+    <View accessible accessibilityLabel={notice} className="flex-row items-start gap-1.5 self-start px-1">
+      <ArrowLeftRight size={14} color={String(muted)} strokeWidth={2} style={{ marginTop: 2 }} />
+      <Typography.Paragraph type="body-xs" numberOfLines={6} className="shrink text-text-secondary">
         {notice}
       </Typography.Paragraph>
     </View>

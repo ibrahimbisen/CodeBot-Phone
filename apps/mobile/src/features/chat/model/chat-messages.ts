@@ -33,6 +33,7 @@ import {
   isNoAnswerNotice,
   marketplaceSuggestionEvent,
   mcpSignInEvent,
+  modelSwitchReason,
   parseConversationPlanText,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
   replacedConversationPlans,
@@ -70,6 +71,7 @@ export type ChatMessage =
     }
   | { id: string; kind: "context-reset" }
   | { id: string; kind: "no-answer"; text: string }
+  | { id: string; kind: "model-switch"; text: string }
   | { id: string; kind: "app-suggestion"; appId: string }
   | { id: string; kind: "mcp-sign-in"; mcpServerId: string }
   | {
@@ -206,6 +208,7 @@ const projectedMemoryChanges = new WeakMap<ConversationMessage, ChatMessage>();
 const projectedRoutines = new WeakMap<ConversationMessage, ChatMessage>();
 const projectedResets = new WeakMap<ConversationMessage, ChatMessage>();
 const projectedNoAnswers = new WeakMap<ConversationMessage, ChatMessage>();
+const projectedModelSwitches = new WeakMap<ConversationMessage, ChatMessage>();
 const projectedUpdates = new WeakMap<ConversationMessage, ChatMessage>();
 
 export interface ProgressUpdates {
@@ -460,6 +463,16 @@ export function projectChatMessages(
     if (isNoAnswerNotice(message)) {
       result.push(
         projectedMarker(projectedNoAnswers, message, () => ({ id: message.id, kind: "no-answer", text: message.text })),
+      );
+      continue;
+    }
+    if (modelSwitchReason(message) && message.text.trim()) {
+      result.push(
+        projectedMarker(projectedModelSwitches, message, () => ({
+          id: message.id,
+          kind: "model-switch",
+          text: message.text,
+        })),
       );
       continue;
     }
