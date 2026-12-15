@@ -8,6 +8,9 @@ export interface ServiceAddresses {
 
 export const NO_SERVICE_ADDRESSES: ServiceAddresses = { accountUrl: null, signalUrl: null };
 
+/** The built-in account service (the desktop `DEFAULT_ACCOUNT_SERVICE_URL`). A saved or build address wins. */
+export const DEFAULT_ACCOUNT_URL = "https://account.bisencloud.com";
+
 const DEFAULT_SIGNAL_PATH = "/v1/signal";
 
 function parse(value: string): URL | null {
@@ -43,7 +46,8 @@ export function resolveServiceAddresses(
   stored: Partial<ServiceAddresses> | null,
   build: { accountUrl?: string | undefined; signalUrl?: string | undefined },
 ): ServiceAddresses {
-  const account = stored?.accountUrl ?? (build.accountUrl ? normalizeAccountAddress(build.accountUrl) : null);
+  const account =
+    stored?.accountUrl ?? (build.accountUrl ? normalizeAccountAddress(build.accountUrl) : null) ?? DEFAULT_ACCOUNT_URL;
   const signal = stored?.signalUrl ?? (build.signalUrl ? normalizeSignalAddress(build.signalUrl) : null);
   return { accountUrl: account ?? null, signalUrl: signal ?? null };
 }

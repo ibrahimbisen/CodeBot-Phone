@@ -22,7 +22,7 @@ The app has no built-in server address. It talks to the services of your home se
 
 The address of the account service comes from the first sign-in (or a QR code of the desktop app, which carries
 its own address). It is stored in the secure store of the phone. A build can give defaults with these public
-build variables; with none, the sign-in screen asks for the address:
+build variables; with none, the app uses the built-in account service `https://account.bisencloud.com`:
 
 | Variable | Meaning |
 | --- | --- |
