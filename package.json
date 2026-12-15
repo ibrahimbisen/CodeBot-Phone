@@ -89,6 +89,10 @@
     "typecheck:user-errors": "bun run --cwd packages/user-errors typecheck",
     "typecheck:team-client": "bun run --cwd packages/team-client typecheck",
     "typecheck:telemetry": "bun run --cwd packages/telemetry typecheck",
+    "test": "bun run test:mobile && bun run test:logging && bun run test:api",
+    "test:mobile": "bun --bun vitest run --dir apps/mobile/src",
+    "test:logging": "bun --bun run --cwd packages/logging test",
+    "test:api": "bun --bun run --cwd apps/auth-api test",
     "typecheck": "bun run typecheck:mobile && bun run typecheck:mobile-updates && bun run typecheck:contracts && bun run typecheck:i18n && bun run typecheck:logging && bun run typecheck:brand && bun run typecheck:user-errors && bun run typecheck:team-client && bun run typecheck:telemetry"
   },
   "dependencies": {},

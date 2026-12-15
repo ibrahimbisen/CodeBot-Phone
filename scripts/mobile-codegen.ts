@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { ensureSupportedNode } from "./node-preflight";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const MOBILE = "apps/mobile";
@@ -43,6 +44,14 @@ if (import.meta.main) {
   if (current) {
     process.stdout.write("Mobile codegen outputs are current.\n");
   } else {
+    let note: string | null;
+    try {
+      note = ensureSupportedNode({ projectRoot: ROOT });
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.exit(1);
+    }
+    if (note !== null) process.stdout.write(`${note}\n`);
     execFileSync("bun", ["run", "codegen"], { cwd: join(ROOT, MOBILE), stdio: "inherit" });
     mkdirSync(dirname(stamp), { recursive: true });
     writeFileSync(stamp, `${hash}\n`);
