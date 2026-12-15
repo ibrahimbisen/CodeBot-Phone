@@ -277,9 +277,55 @@ export function decodeTestCompanySignInResult(value: unknown): TestCompanySignIn
   return { email: requiredString(decodeRecord(value, "company sign-in test"), "email") };
 }
 
+/** The built-in account service: the address when no other address is saved (Rust `settings::DEFAULT_URL`). */
+export const DEFAULT_ACCOUNT_SERVICE_URL = "https://account.bisencloud.com";
+
 export interface AccountServiceSettings {
   url: string | null;
   fixedByEnvironment: boolean;
+}
+
+export interface AccountServiceCheck {
+  url: string;
+  /** The identity provider of the server, or null when the server keeps its own accounts. */
+  providerName: string | null;
+  /** The server lets a new user create an account on its sign-in page. */
+  canCreateAccount: boolean;
+  passwordSignIn: boolean;
+}
+
+export const ACCOUNT_PASSWORD_MIN_LENGTH = 8;
+export const ACCOUNT_PASSWORD_MAX_LENGTH = 256;
+
+export interface AccountPasswordSignInInput {
+  email: string;
+  password: string;
+  createAccount?: boolean;
+  name?: string;
+}
+
+export type AccountPasswordSignInProblem =
+  | "wrong_password"
+  | "email_invalid"
+  | "email_taken"
+  | "password_short"
+  | "password_long"
+  | "name_invalid"
+  | "sign_up_closed"
+  | "rate_limited"
+  | "account_disabled"
+  | "https_required"
+  | "unreachable"
+  | "unavailable"
+  | "failed";
+
+export type AccountPasswordSignInResult =
+  | { ok: true; state: CentralAuthState }
+  | { ok: false; problem: AccountPasswordSignInProblem; retryAfterSeconds?: number };
+
+/** Input of `auth:sign-in`. `createAccount` opens the sign-in page of the server on its "create account" form. */
+export interface AccountSignInInput {
+  createAccount?: boolean;
 }
 
 export const LOCAL_PROFILE_USER: CentralAuthUser = {

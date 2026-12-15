@@ -114,7 +114,8 @@ async function checkAccountService(fetcher: typeof fetch, origin: string): Promi
     clearTimeout(timer);
   }
   const body = asObject(await response.json().catch(() => null));
-  if (!response.ok || asObject(body?.login)?.kind !== "oidc") throw new AccountSignInError("not_account_service");
+  const kind = asObject(body?.login)?.kind;
+  if (!response.ok || (kind !== "oidc" && kind !== "password")) throw new AccountSignInError("not_account_service");
 }
 
 function returnParameters(url: string): URLSearchParams | null {
@@ -123,9 +124,13 @@ function returnParameters(url: string): URLSearchParams | null {
   return query < 0 ? null : new URLSearchParams(url.slice(query + 1).split("#")[0]);
 }
 
+/** The first page of the account service: sign in, or create an account (a service with its own accounts). */
+export type AccountSignInScreen = "sign-in" | "create-account";
+
 export async function signInWithAccountService(
   origin: string,
   deps: AccountSignInDependencies,
+  screen: AccountSignInScreen = "sign-in",
 ): Promise<AccountSignInResult | null> {
   await checkAccountService(deps.fetch, origin);
   const verifier = base64Url(deps.randomBytes(32));
@@ -135,6 +140,7 @@ export async function signInWithAccountService(
     redirectUri: ACCOUNT_SIGN_IN_RETURN,
     codeChallenge: challenge,
     state,
+    ...(screen === "create-account" ? { screen } : {}),
   });
   const authorizationUrl = start.body?.authorizationUrl;
   if (!start.response.ok || typeof authorizationUrl !== "string" || !/^https?:\/\//u.test(authorizationUrl)) {

@@ -261,6 +261,7 @@ function HelpToggle({
 }
 
 export function OptionsPane({
+  signIn,
   motion,
   notice,
   helpOpen,
@@ -272,6 +273,7 @@ export function OptionsPane({
   onHelpLayout,
   reduced,
 }: {
+  signIn: AccountSignIn;
   motion: PaneMotion | null;
   notice?: ReactNode;
   helpOpen: boolean;
@@ -284,7 +286,22 @@ export function OptionsPane({
   reduced: boolean;
 }) {
   const { t } = useText();
+  const colors = useSignInColors();
   const riseStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -helpShift.get() }] }));
+  const { retryIn, sending, sendingScreen, issue } = signIn;
+  const waiting = retryIn > 0;
+  const message =
+    issue?.field === "login"
+      ? { key: `issue-${signIn.rejection}`, text: issue.message, color: colors.danger }
+      : sending
+        ? { key: "waiting", text: t("mobile.auth.account.waiting"), color: colors.muted }
+        : waiting
+          ? {
+              key: "wait",
+              text: t("mobile.auth.account.tryAgainIn", { time: formatTimer(retryIn) }),
+              color: colors.muted,
+            }
+          : null;
   return (
     <Animated.View style={riseStyle} onLayout={({ nativeEvent: { layout } }) => onLayout?.(layout.height)}>
       {notice ? (
@@ -301,15 +318,39 @@ export function OptionsPane({
         <Typography.Paragraph color="muted">{t("mobile.auth.signIn.subtitle")}</Typography.Paragraph>
       </PaneItem>
       <PaneItem index={2} motion={motion} className="mt-7 gap-3">
-        <SignInButton brand icon={ScanLine} label={t("mobile.auth.scanQrCode")} onPress={onScan} reduced={reduced} />
         <SignInButton
-          brand={false}
-          label={t("mobile.auth.signIn.accountButton")}
-          onPress={onServer}
+          brand
+          label={t("mobile.auth.signIn.signIn")}
+          onPress={() => signIn.start("sign-in")}
+          busy={sendingScreen === "sign-in"}
+          waiting={waiting || (sending && sendingScreen !== "sign-in")}
           reduced={reduced}
         />
+        <SignInButton
+          brand={false}
+          label={t("mobile.auth.signIn.createAccount")}
+          onPress={() => signIn.start("create-account")}
+          busy={sendingScreen === "create-account"}
+          waiting={waiting || (sending && sendingScreen !== "create-account")}
+          reduced={reduced}
+        />
+        <SignInButton
+          brand={false}
+          icon={ScanLine}
+          label={t("mobile.auth.scanQrCode")}
+          onPress={onScan}
+          waiting={sending}
+          reduced={reduced}
+        />
+        <PaneMessage message={message} spinner={false} reduced={reduced} />
       </PaneItem>
-      <PaneItem index={3} motion={motion}>
+      <PaneItem index={3} motion={motion} className="items-center">
+        <TextAction
+          label={t("mobile.auth.signIn.otherServer")}
+          onPress={onServer}
+          disabled={sending}
+          reduced={reduced}
+        />
         <HelpToggle open={helpOpen} onToggle={onToggleHelp} onBodyLayout={onHelpLayout} reduced={reduced} />
       </PaneItem>
     </Animated.View>

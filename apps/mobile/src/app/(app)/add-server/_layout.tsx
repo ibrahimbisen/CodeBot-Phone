@@ -29,6 +29,14 @@ export default function AddServerLayout() {
           title: t("mobile.server.local.title"),
         })}
       />
+      <Stack.Screen
+        name="install"
+        options={(props) => ({
+          ...sheetStackOptions(background)(props),
+          headerShown: true,
+          title: t("mobile.server.install.title"),
+        })}
+      />
     </Stack>
   );
 }

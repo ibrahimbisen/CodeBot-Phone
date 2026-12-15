@@ -231,7 +231,10 @@ export function SignInScreen({ notice }: { notice?: SignInNotice }) {
           ? // The block covers the camera again before it moves to the header, so the camera never
             { shape: { kind: "cover" }, mood: "idle" }
           : step === "options"
-            ? { shape: measured ? { kind: "header", bottom: optionsBottom } : { kind: "cover" }, mood: "idle" }
+            ? {
+                shape: measured ? { kind: "header", bottom: optionsBottom } : { kind: "cover" },
+                mood: signIn.sending || signIn.verified || sad ? formMood : "idle",
+              }
             : {
                 shape: { kind: "header", bottom: compactBottom },
                 mood: formMood,
@@ -331,6 +334,7 @@ export function SignInScreen({ notice }: { notice?: SignInNotice }) {
           style={[column, { top: 0, opacity: 0 }]}
         >
           <OptionsPane
+            signIn={signIn}
             motion={null}
             notice={noticeBanner}
             helpOpen={false}
@@ -356,6 +360,7 @@ export function SignInScreen({ notice }: { notice?: SignInNotice }) {
         {pane.key === "options" ? (
           <Animated.View key="options" exiting={exit} style={[column, { top: optionsTop }]}>
             <OptionsPane
+              signIn={signIn}
               motion={motion}
               notice={noticeBanner}
               helpOpen={helpOpen}

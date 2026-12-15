@@ -1,4 +1,5 @@
 import { type AvatarMimeType, isValidAvatarImage } from "@codebot/contracts/avatar-images";
+import { parseServerClaim, type ServerClaim } from "@codebot/contracts/hosted-servers";
 import { AVATAR_IMAGE_LIMITS } from "@codebot/contracts/input-limits";
 import type { CentralAuthUser } from "@codebot/contracts/ipc";
 import {
@@ -20,7 +21,12 @@ import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { currentText } from "@/shared/lib/text";
 import * as LockedKeychain from "../../../shared/lib/locked-keychain";
 import { fetch } from "../../support/model/logged-fetch";
-import { type AccountSignInCode, AccountSignInError, signInWithAccountService } from "../model/account-sign-in";
+import {
+  type AccountSignInCode,
+  AccountSignInError,
+  type AccountSignInScreen,
+  signInWithAccountService,
+} from "../model/account-sign-in";
 
 const MOBILE_SESSION_KEY = "codebot.mobile.session.v1";
 const MOBILE_REVOCATIONS_KEY = "codebot.mobile.pending-revocations.v1";
@@ -132,23 +138,30 @@ const ACCOUNT_SIGN_IN_ERRORS = new Map<AccountSignInCode, MobileTextKey>([
   ["login_refused", "mobile.auth.account.error.refused"],
 ]);
 
-export function signInMobileWithAccount(accountUrl: string): Promise<MobileSession | null> {
+export function signInMobileWithAccount(
+  accountUrl: string,
+  screen: AccountSignInScreen = "sign-in",
+): Promise<MobileSession | null> {
   return exclusiveSignIn(async () => {
     void retryMobileSessionRevocations();
     const current = await serializeMobileSessionStorage(() => readStoredSessionAndRevokeInvalid(true));
     if (current) throw new Error(currentText().t("mobile.auth.error.alreadySignedIn"));
     let result: Awaited<ReturnType<typeof signInWithAccountService>>;
     try {
-      result = await signInWithAccountService(accountUrl, {
-        fetch,
-        randomBytes: (length) => Crypto.getRandomBytes(length),
-        sha256Base64: (value) =>
-          Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value, {
-            encoding: Crypto.CryptoEncoding.BASE64,
-          }),
-        openAuth: (url, returnUrl) => openAuthSessionAsync(url, returnUrl),
-        device: mobileDeviceIdentity,
-      });
+      result = await signInWithAccountService(
+        accountUrl,
+        {
+          fetch,
+          randomBytes: (length) => Crypto.getRandomBytes(length),
+          sha256Base64: (value) =>
+            Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value, {
+              encoding: Crypto.CryptoEncoding.BASE64,
+            }),
+          openAuth: (url, returnUrl) => openAuthSessionAsync(url, returnUrl),
+          device: mobileDeviceIdentity,
+        },
+        screen,
+      );
     } catch (error) {
       if (!(error instanceof AccountSignInError)) throw error;
       const key = ACCOUNT_SIGN_IN_ERRORS.get(error.code) ?? "mobile.auth.account.error.loginFailed";
@@ -330,6 +343,22 @@ async function writeMobileProfile(session: MobileSession, change: MobileProfileF
     throw new Error(currentText().t("mobile.auth.error.profileSaveFailed"));
   }
   return saveUpdatedUser(session, body);
+}
+
+/** A one-time claim of this account for a new server on another computer (`POST /v2/server-claims`). */
+export async function createMobileServerClaim(session: MobileSession): Promise<ServerClaim> {
+  const { response, body } = await withMobileAuthRequestTimeout(async (signal) => {
+    const request = await fetch(new URL("/v2/server-claims", session.apiUrl).toString(), {
+      method: "POST",
+      headers: { Authorization: `Bearer ${session.sessionToken}` },
+      signal,
+    });
+    return { response: request, body: await readResponseBody(request, signal) };
+  });
+  await checkMobileAuthorization(response, session);
+  const claim = response.ok ? parseServerClaim(body) : null;
+  if (!claim) throw new Error(apiErrorMessage(body) ?? currentText().t("mobile.server.install.failed"));
+  return claim;
 }
 
 export async function logoutMobileSession(session: MobileSession): Promise<void> {

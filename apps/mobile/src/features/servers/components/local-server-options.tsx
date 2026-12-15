@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import Monitor from "lucide-react-native/icons/monitor";
+import ServerIcon from "lucide-react-native/icons/server";
 import { View } from "react-native";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
@@ -9,14 +10,26 @@ import { useText } from "@/shared/lib/text";
 
 export type LocalServerPathname = "/add-server/local";
 
+const INSTALL_SERVER_PATHNAME = "/add-server/install";
+
 export function LocalServerOptions({ pathname }: { pathname: LocalServerPathname }) {
   const { t } = useText();
   const [foreground] = useThemeColor(["foreground"]);
   const { servers, canCreateLocalServers } = useMobileWorkspace();
   const computers = servers.filter((server) => canCreateLocalServers(server.id));
-  if (!computers.length) return null;
   return (
     <SettingsSection>
+      <SettingsRow
+        leading={
+          <View className="mr-1">
+            <ServerIcon color={foreground} size={22} strokeWidth={1.8} />
+          </View>
+        }
+        supportingText={t("mobile.server.install.optionHint")}
+        onPress={() => router.push(INSTALL_SERVER_PATHNAME)}
+      >
+        <Typography.Paragraph numberOfLines={1}>{t("mobile.server.install.option")}</Typography.Paragraph>
+      </SettingsRow>
       {computers.map((server) => (
         <SettingsRow
           key={server.id}

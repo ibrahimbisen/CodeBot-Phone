@@ -1,8 +1,13 @@
 import { useRef, useState } from "react";
 import { Keyboard } from "react-native";
 import { MobileAccountSignInError, type MobileSession, signInMobileWithAccount } from "@/features/auth/api/mobile-auth";
+import type { AccountSignInScreen } from "@/features/auth/model/account-sign-in";
 import { saveServiceAddresses, useServiceAddresses } from "@/features/auth/model/service-address-store";
-import { normalizeAccountAddress, normalizeSignalAddress } from "@/features/auth/model/service-addresses";
+import {
+  DEFAULT_ACCOUNT_URL,
+  normalizeAccountAddress,
+  normalizeSignalAddress,
+} from "@/features/auth/model/service-addresses";
 import { useSecondsUntil } from "@/shared/lib/countdown";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
@@ -47,6 +52,7 @@ export function useAccountSignIn({
   const [issue, setIssue] = useState<SignInIssue | null>(null);
   const [rejection, setRejection] = useState(0);
   const [pending, setPending] = useState(false);
+  const [pendingScreen, setPendingScreen] = useState<AccountSignInScreen | null>(null);
   const [verified, setVerified] = useState(false);
   const [blockedUntil, setBlockedUntil] = useState(0);
   const retryIn = useSecondsUntil(blockedUntil);
@@ -70,27 +76,14 @@ export function useAccountSignIn({
     await connect(session);
   }
 
-  async function submit() {
-    if (pending || verified || retryIn > 0) return;
-    const account = normalizeAccountAddress(accountAddress);
-    if (!account) {
-      setIssue({ message: t("mobile.auth.account.error.invalidAddress"), code: "invalid_account", field: "account" });
-      reject();
-      return;
-    }
-    const signalText = signalAddress.trim();
-    const signal = signalText ? normalizeSignalAddress(signalText) : null;
-    if (signalText && !signal) {
-      setIssue({ message: t("mobile.auth.account.error.invalidSignal"), code: "invalid_signal", field: "signal" });
-      reject();
-      return;
-    }
+  async function signIn(account: string, signal: string | null, screen: AccountSignInScreen) {
     setPending(true);
+    setPendingScreen(screen);
     setIssue(null);
     try {
       await saveServiceAddresses({ accountUrl: account, signalUrl: signal });
       await closeKeyboard();
-      const session = await signInMobileWithAccount(account);
+      const session = await signInMobileWithAccount(account, screen);
       if (session) await finish(session);
     } catch (error) {
       if (error instanceof MobileAccountSignInError) {
@@ -106,7 +99,33 @@ export function useAccountSignIn({
       reject();
     } finally {
       setPending(false);
+      setPendingScreen(null);
     }
+  }
+
+  /** Sign in or create an account on the saved account service, or on the built-in one. */
+  async function start(screen: AccountSignInScreen) {
+    if (pending || verified || retryIn > 0) return;
+    const account = (saved.accountUrl ? normalizeAccountAddress(saved.accountUrl) : null) ?? DEFAULT_ACCOUNT_URL;
+    await signIn(account, saved.signalUrl, screen);
+  }
+
+  async function submit() {
+    if (pending || verified || retryIn > 0) return;
+    const account = normalizeAccountAddress(accountAddress);
+    if (!account) {
+      setIssue({ message: t("mobile.auth.account.error.invalidAddress"), code: "invalid_account", field: "account" });
+      reject();
+      return;
+    }
+    const signalText = signalAddress.trim();
+    const signal = signalText ? normalizeSignalAddress(signalText) : null;
+    if (signalText && !signal) {
+      setIssue({ message: t("mobile.auth.account.error.invalidSignal"), code: "invalid_signal", field: "signal" });
+      reject();
+      return;
+    }
+    await signIn(account, signal, "sign-in");
   }
 
   async function back() {
@@ -138,7 +157,9 @@ export function useAccountSignIn({
     },
     issue,
     submit: () => void submit(),
+    start: (screen: AccountSignInScreen) => void start(screen),
     sending: pending,
+    sendingScreen: pendingScreen,
     verified,
     retryIn,
     rejection,
