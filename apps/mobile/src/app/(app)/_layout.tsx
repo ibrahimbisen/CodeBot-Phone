@@ -419,6 +419,17 @@ function AuthenticatedStack() {
       <Stack.Screen name="server-usage/index" options={largeTitlePage} />
       <Stack.Screen name="server-library" options={largeTitlePage} />
       <Stack.Screen name="server-live-pages" options={largeTitlePage} />
+      <Stack.Screen name="server-velm" options={largeTitlePage} />
+      <Stack.Screen
+        name="server-velm-board"
+        options={{
+          animation: pushAnimation,
+          contentStyle: { backgroundColor: background },
+          fullScreenGestureEnabled: false,
+          gestureEnabled: true,
+          headerShown: false,
+        }}
+      />
       <Stack.Screen
         name="server-live-page"
         options={{

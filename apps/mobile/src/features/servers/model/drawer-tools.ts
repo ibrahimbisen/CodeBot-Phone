@@ -10,6 +10,7 @@ const DRAWER_TOOL_IDS = [
   "usage",
   "library",
   "livePages",
+  "velm",
   "providers",
   "remoteDesktop",
   "members",

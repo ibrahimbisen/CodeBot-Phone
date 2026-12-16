@@ -76,6 +76,7 @@ import { INSTANCE_TRANSFER_CAPABILITY } from "@codebot/contracts/team-protocol/i
 import { LIVE_ACTIVITY_PUSH_CAPABILITY } from "@codebot/contracts/team-protocol/live-activity-push-v1";
 import { LIVE_VOICE_EVENT } from "@codebot/contracts/team-protocol/live-voice-v1";
 import { LIVE_PAGES_CAPABILITY } from "@codebot/contracts/team-protocol/live-pages-v1";
+import { VELM_CAPABILITY } from "@codebot/contracts/team-protocol/velm-v1";
 import { LOCAL_SERVERS_CAPABILITY } from "@codebot/contracts/team-protocol/local-servers-v1";
 import { MAC_APPS_LIMIT_CAPABILITY } from "@codebot/contracts/team-protocol/mac-apps-limit-v1";
 import { MACHINE_RESOURCES_CAPABILITY } from "@codebot/contracts/team-protocol/machine-resources-v1";
@@ -2672,6 +2673,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         ...createHostRequestChecks(capabilities),
         // The host answers Live Pages only to the owner and admins: a member does not see the row.
         canUseLivePages: (serverId) => administers(serverId, LIVE_PAGES_CAPABILITY),
+        // The host answers Velm only to the owner and admins, like Live Pages.
+        canUseVelm: (serverId) => administers(serverId, VELM_CAPABILITY),
         canEditServerIdentity: (serverId) => administers(serverId, HOST_ADMIN_CAPABILITY),
         canEditServerAppearance: (serverId) => administers(serverId, HOST_APPEARANCE_CAPABILITY),
         canRotateServerKey: (serverId) =>

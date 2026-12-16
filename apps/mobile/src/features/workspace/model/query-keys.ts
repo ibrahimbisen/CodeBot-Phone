@@ -151,6 +151,8 @@ export const queryKeys = {
   serverStorage: (scope: QueryScope, serverId: string) => ["server-storage", ...scope, serverId],
   serverLibraryFolders: (scope: QueryScope, serverId: string) => ["server-library-folders", ...scope, serverId],
   serverLivePages: (scope: QueryScope, serverId: string) => ["server-live-pages", ...scope, serverId],
+  serverVelmBoards: (scope: QueryScope, serverId: string) => ["server-velm-boards", ...scope, serverId],
+  serverVelmBoard: (scope: QueryScope, serverId: string, id: string) => ["server-velm-board", ...scope, serverId, id],
   serverLivePageFolders: (scope: QueryScope, serverId: string) => ["server-live-page-folders", ...scope, serverId],
   serverLivePagePreview: (scope: QueryScope, serverId: string, path: string, version: string) => [
     "server-live-page-preview",

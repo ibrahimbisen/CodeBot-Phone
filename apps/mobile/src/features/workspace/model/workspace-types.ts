@@ -238,6 +238,7 @@ import type { BrowserViewBridgeEvent, RemoteBrowserViewSession } from "@/feature
 import type { MobileChannelStore } from "@/features/channels/model/channel-store";
 import type { MessageFileTarget } from "@/features/chat/model/message-file-target";
 import type { LivePageDocument } from "@/features/live-pages/model/live-pages-wire";
+import type { VelmBoardPicture, VelmBoards } from "@/features/velm/model/velm-wire";
 import type { ProviderAdmin } from "@/features/servers/model/provider-admin";
 import type { RemoteDesktopConnection } from "@/features/workspace/components/remote-team-transport";
 import type { MobileConversationStore } from "./conversation-store";
@@ -667,6 +668,7 @@ export interface MobileWorkspaceContextValue {
   canReadServerStorage: (serverId: string) => boolean;
   canOrganizeLibrary: (serverId: string) => boolean;
   canUseLivePages: (serverId: string) => boolean;
+  canUseVelm: (serverId: string) => boolean;
   canReadMachineMetrics: (serverId: string) => boolean;
   loadMachineMetrics: (serverId: string) => Promise<MachineMetrics>;
   canControlComputer: (serverId: string) => boolean;
@@ -677,6 +679,8 @@ export interface MobileWorkspaceContextValue {
   loadLivePageFolders: (serverId: string) => Promise<LibraryFoldersSnapshot>;
   loadLivePagePreview: (page: LivePage, serverId: string) => Promise<LivePagePreview>;
   loadLivePage: (path: string, serverId: string) => Promise<LivePageDocument>;
+  loadVelmBoards: (serverId: string) => Promise<VelmBoards>;
+  loadVelmBoard: (id: string, serverId: string) => Promise<VelmBoardPicture>;
   changeLibraryFolders: (action: LibraryFolderAction, serverId: string) => Promise<LibraryFoldersSnapshot>;
   loadServerDisk: (serverId: string) => Promise<StorageDisk | null>;
   clearServerStorage: (category: ClearableStorageCategory, serverId: string) => Promise<void>;
@@ -913,6 +917,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canReadServerStorage"
   | "canOrganizeLibrary"
   | "canUseLivePages"
+  | "canUseVelm"
   | "canControlComputer"
   | "canSetAgentNotificationLevel";
 

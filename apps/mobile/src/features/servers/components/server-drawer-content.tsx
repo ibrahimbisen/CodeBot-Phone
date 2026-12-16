@@ -10,6 +10,7 @@ import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Folder from "lucide-react-native/icons/folder";
 import GalleryVerticalEnd from "lucide-react-native/icons/gallery-vertical-end";
 import Globe from "lucide-react-native/icons/globe";
+import Shapes from "lucide-react-native/icons/shapes";
 import ListChecks from "lucide-react-native/icons/list-checks";
 import Monitor from "lucide-react-native/icons/monitor";
 import Pin from "lucide-react-native/icons/pin";
@@ -705,6 +706,9 @@ function DrawerServerTools({
   const livePages = useMobileWorkspaceSelector((current) =>
     serverRowState(current, serverId, (checks) => checks.canUseLivePages(serverId)),
   );
+  const velm = useMobileWorkspaceSelector((current) =>
+    serverRowState(current, serverId, (checks) => checks.canUseVelm(serverId)),
+  );
   const providers = useMobileWorkspaceSelector((current) =>
     serverRowState(current, serverId, (checks) => checks.canManageProviders(serverId)),
   );
@@ -723,6 +727,7 @@ function DrawerServerTools({
       usage: { pathname: "/server-usage", params: { serverId } },
       library: { pathname: "/server-library", params: { serverId } },
       livePages: { pathname: "/server-live-pages", params: { serverId } },
+      velm: { pathname: "/server-velm", params: { serverId } },
       providers: { pathname: "/server-settings/providers", params: { serverId } },
       remoteDesktop: { pathname: "/remote-desktop/[serverId]", params: { serverId } },
       members: { pathname: "/server-settings/members", params: { serverId } },
@@ -761,6 +766,7 @@ function DrawerServerTools({
       livePages === "hidden"
         ? null
         : { icon: Globe, label: t("mobile.livePages.title"), disabled: livePages === "disabled" },
+    velm: velm === "hidden" ? null : { icon: Shapes, label: t("mobile.velm.title"), disabled: velm === "disabled" },
     providers:
       providers === "hidden"
         ? null

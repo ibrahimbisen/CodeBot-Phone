@@ -164,6 +164,7 @@ import {
   LIBRARY_FOLDERS_ROUTES,
 } from "@codebot/contracts/team-protocol/library-folders-v1";
 import { LIVE_PAGES_CAPABILITY, LIVE_PAGES_ROUTES } from "@codebot/contracts/team-protocol/live-pages-v1";
+import { VELM_CAPABILITY, VELM_ROUTES } from "@codebot/contracts/team-protocol/velm-v1";
 import { LIVE_VOICE_CAPABILITY } from "@codebot/contracts/team-protocol/live-voice-v1";
 import {
   MACHINE_RESOURCES_CAPABILITY,
@@ -427,6 +428,7 @@ import {
   decodeLivePagePreview,
   decodeLivePagesList,
 } from "@/features/live-pages/model/live-pages-wire";
+import { decodeVelmBoardPicture, decodeVelmBoards } from "@/features/velm/model/velm-wire";
 import { createProviderAdmin } from "@/features/servers/model/provider-admin";
 import { saveAgentAvatar, savedAgentAvatar } from "@/features/workspace/model/agent-avatar-cache";
 import { decodeConversationSearchPage } from "@/features/workspace/model/conversation";
@@ -521,6 +523,8 @@ type HostRequestActions = Pick<
   | "loadLivePageFolders"
   | "loadLivePagePreview"
   | "loadLivePage"
+  | "loadVelmBoards"
+  | "loadVelmBoard"
   | "changeLibraryFolders"
   | "loadServerDisk"
   | "loadMachineMetrics"
@@ -802,6 +806,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canPauseWorkflows: (serverId) => has(serverId, WORKFLOWS_CAPABILITY) && has(serverId, WORKFLOWS_PAUSE_CAPABILITY),
     canReadServerStorage: (serverId) => has(serverId, STORAGE_CAPABILITY),
     canUseLivePages: (serverId) => has(serverId, LIVE_PAGES_CAPABILITY),
+    canUseVelm: (serverId) => has(serverId, VELM_CAPABILITY),
     canOrganizeLibrary: (serverId) => has(serverId, STORAGE_CAPABILITY) && has(serverId, LIBRARY_FOLDERS_CAPABILITY),
     canControlComputer: (serverId) => has(serverId, REMOTE_DESKTOP_CAPABILITY),
     canSetAgentNotificationLevel: (serverId) => has(serverId, AGENT_NOTIFICATION_LEVELS_CAPABILITY),
@@ -859,6 +864,7 @@ export function createHostRequestActions({
   }
   const livePagesApi = (serverId: string) =>
     capabilityApi(serverId, LIVE_PAGES_CAPABILITY, "mobile.livePages.unsupported");
+  const velmApi = (serverId: string) => capabilityApi(serverId, VELM_CAPABILITY, "mobile.velm.unsupported");
   const skillsAdmin = (serverId: string) =>
     capabilityApi(serverId, SKILLS_ADMIN_CAPABILITY, "mobile.agent.skill.manageUnsupported");
   const sharedTablesAdmin = (serverId: string) =>
@@ -1540,6 +1546,8 @@ export function createHostRequestActions({
         fileId: page.fileId,
         version: page.version,
       }),
+    loadVelmBoards: (serverId) => velmApi(serverId)("POST", VELM_ROUTES.boards, decodeVelmBoards, {}),
+    loadVelmBoard: (id, serverId) => velmApi(serverId)("POST", VELM_ROUTES.board, decodeVelmBoardPicture, { id }),
     loadLivePage: (path, serverId) =>
       livePagesApi(serverId)("POST", LIVE_PAGES_ROUTES.page, decodeLivePageDocument, { path }),
     changeLibraryFolders: async (action, serverId) => {
