@@ -418,6 +418,17 @@ function AuthenticatedStack() {
       />
       <Stack.Screen name="server-usage/index" options={largeTitlePage} />
       <Stack.Screen name="server-library" options={largeTitlePage} />
+      <Stack.Screen name="server-live-pages" options={largeTitlePage} />
+      <Stack.Screen
+        name="server-live-page"
+        options={{
+          animation: pushAnimation,
+          contentStyle: { backgroundColor: background },
+          fullScreenGestureEnabled: false,
+          gestureEnabled: true,
+          headerShown: false,
+        }}
+      />
       <Stack.Screen name="server-marketplace/index" options={largeTitlePage} />
       <Stack.Screen name="share" options={formSheet([0.85])} />
       <Stack.Screen name="plan-limits" options={formSheet([0.85])} />

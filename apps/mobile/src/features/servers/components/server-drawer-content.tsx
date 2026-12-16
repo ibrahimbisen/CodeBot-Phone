@@ -9,6 +9,7 @@ import ChevronDown from "lucide-react-native/icons/chevron-down";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Folder from "lucide-react-native/icons/folder";
 import GalleryVerticalEnd from "lucide-react-native/icons/gallery-vertical-end";
+import Globe from "lucide-react-native/icons/globe";
 import ListChecks from "lucide-react-native/icons/list-checks";
 import Monitor from "lucide-react-native/icons/monitor";
 import Pin from "lucide-react-native/icons/pin";
@@ -701,6 +702,9 @@ function DrawerServerTools({
   const library = useMobileWorkspaceSelector((current) =>
     serverRowState(current, serverId, (checks) => checks.canReadServerStorage(serverId)),
   );
+  const livePages = useMobileWorkspaceSelector((current) =>
+    serverRowState(current, serverId, (checks) => checks.canUseLivePages(serverId)),
+  );
   const providers = useMobileWorkspaceSelector((current) =>
     serverRowState(current, serverId, (checks) => checks.canManageProviders(serverId)),
   );
@@ -718,6 +722,7 @@ function DrawerServerTools({
       marketplace: { pathname: "/server-marketplace", params: { serverId } },
       usage: { pathname: "/server-usage", params: { serverId } },
       library: { pathname: "/server-library", params: { serverId } },
+      livePages: { pathname: "/server-live-pages", params: { serverId } },
       providers: { pathname: "/server-settings/providers", params: { serverId } },
       remoteDesktop: { pathname: "/remote-desktop/[serverId]", params: { serverId } },
       members: { pathname: "/server-settings/members", params: { serverId } },
@@ -752,6 +757,10 @@ function DrawerServerTools({
       library === "hidden"
         ? null
         : { icon: GalleryVerticalEnd, label: t("mobile.app.route.library"), disabled: library === "disabled" },
+    livePages:
+      livePages === "hidden"
+        ? null
+        : { icon: Globe, label: t("mobile.livePages.title"), disabled: livePages === "disabled" },
     providers:
       providers === "hidden"
         ? null

@@ -9,6 +9,7 @@ const DRAWER_TOOL_IDS = [
   "marketplace",
   "usage",
   "library",
+  "livePages",
   "providers",
   "remoteDesktop",
   "members",

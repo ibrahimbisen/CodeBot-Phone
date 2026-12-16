@@ -161,6 +161,7 @@ import {
   LIBRARY_FOLDERS_CAPABILITY,
   LIBRARY_FOLDERS_ROUTES,
 } from "@codebot/contracts/team-protocol/library-folders-v1";
+import { LIVE_PAGES_CAPABILITY, LIVE_PAGES_ROUTES } from "@codebot/contracts/team-protocol/live-pages-v1";
 import { LIVE_VOICE_CAPABILITY } from "@codebot/contracts/team-protocol/live-voice-v1";
 import {
   MACHINE_RESOURCES_CAPABILITY,
@@ -414,6 +415,12 @@ import {
 import type { QueryClient } from "@tanstack/react-query";
 import { Effect } from "effect";
 import * as Crypto from "expo-crypto";
+import {
+  decodeLivePageDocument,
+  decodeLivePageFolders,
+  decodeLivePagePreview,
+  decodeLivePagesList,
+} from "@/features/live-pages/model/live-pages-wire";
 import { createProviderAdmin } from "@/features/servers/model/provider-admin";
 import { saveAgentAvatar, savedAgentAvatar } from "@/features/workspace/model/agent-avatar-cache";
 import { decodeConversationSearchPage } from "@/features/workspace/model/conversation";
@@ -504,6 +511,10 @@ type HostRequestActions = Pick<
   | "loadAgentStorage"
   | "loadServerStorage"
   | "loadLibraryFolders"
+  | "loadLivePages"
+  | "loadLivePageFolders"
+  | "loadLivePagePreview"
+  | "loadLivePage"
   | "changeLibraryFolders"
   | "loadServerDisk"
   | "loadMachineMetrics"
@@ -777,6 +788,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
       has(serverId, STORAGE_CAPABILITY),
     canPauseWorkflows: (serverId) => has(serverId, WORKFLOWS_CAPABILITY) && has(serverId, WORKFLOWS_PAUSE_CAPABILITY),
     canReadServerStorage: (serverId) => has(serverId, STORAGE_CAPABILITY),
+    canUseLivePages: (serverId) => has(serverId, LIVE_PAGES_CAPABILITY),
     canOrganizeLibrary: (serverId) => has(serverId, STORAGE_CAPABILITY) && has(serverId, LIBRARY_FOLDERS_CAPABILITY),
     canControlComputer: (serverId) => has(serverId, REMOTE_DESKTOP_CAPABILITY),
     canSetAgentNotificationLevel: (serverId) => has(serverId, AGENT_NOTIFICATION_LEVELS_CAPABILITY),
@@ -832,6 +844,8 @@ export function createHostRequestActions({
     requireCapability(capabilities, serverId, capability, unsupported);
     return teamApi(serverId, onUploadProgress);
   }
+  const livePagesApi = (serverId: string) =>
+    capabilityApi(serverId, LIVE_PAGES_CAPABILITY, "mobile.livePages.unsupported");
   const skillsAdmin = (serverId: string) =>
     capabilityApi(serverId, SKILLS_ADMIN_CAPABILITY, "mobile.agent.skill.manageUnsupported");
   const sharedTablesAdmin = (serverId: string) =>
@@ -1504,6 +1518,17 @@ export function createHostRequestActions({
       );
       return request("POST", LIBRARY_FOLDERS_ROUTES.read, decodeLibraryFoldersSnapshot, {}, serverId);
     },
+    loadLivePages: (serverId) => livePagesApi(serverId)("POST", LIVE_PAGES_ROUTES.list, decodeLivePagesList, {}),
+    loadLivePageFolders: (serverId) =>
+      livePagesApi(serverId)("POST", LIVE_PAGES_ROUTES.folders, decodeLivePageFolders, {}),
+    loadLivePagePreview: (page, serverId) =>
+      livePagesApi(serverId)("POST", LIVE_PAGES_ROUTES.preview, decodeLivePagePreview, {
+        path: page.path,
+        fileId: page.fileId,
+        version: page.version,
+      }),
+    loadLivePage: (path, serverId) =>
+      livePagesApi(serverId)("POST", LIVE_PAGES_ROUTES.page, decodeLivePageDocument, { path }),
     changeLibraryFolders: async (action, serverId) => {
       requireCapability(
         capabilities,
