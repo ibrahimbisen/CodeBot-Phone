@@ -37,6 +37,15 @@ export const messages = defineMessages("skill", {
   "skill.confirm.removeModifiedBody":
     "This skill has local changes in the agent workspace. Remove deletes those files. Original chat messages stay.",
   "skill.confirm.removeBody": "CodeBot will remove this skill from the agent. Chat history stays.",
+  "skill.confirm.updateTitle": "Install this update?",
+  "skill.confirm.updateBody":
+    "This update of a community skill changes its files. A skill file can tell the agent what to do. Read the list before you install it.",
+  "skill.confirm.updateAdded": "Added: {files}",
+  "skill.confirm.updateChanged": "Changed: {files}",
+  "skill.confirm.updateRemoved": "Removed: {files}",
+  "skill.confirm.updateScripts":
+    "Warning: this update adds or changes scripts ({files}). Scripts can run on your computer. Install them only if you trust the creator.",
+  "skill.confirm.scripts": "Install update",
   "skill.confirm.replace": "Replace skill",
   "skill.confirm.remove": "Remove skill",
 

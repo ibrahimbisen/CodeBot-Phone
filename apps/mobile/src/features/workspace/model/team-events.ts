@@ -145,6 +145,9 @@ export function syncEventQueries(
     void queryClient.invalidateQueries({ queryKey: queryKeys.sidebarProjects(scope, serverId) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.sidebarPlacements(scope, serverId) });
   }
+  if (event.type === "sidebar-placements-changed") {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.sidebarPlacements(scope, serverId) });
+  }
   if (event.type === "workflows-changed") {
     void queryClient.invalidateQueries({ queryKey: queryKeys.workflowList(scope, serverId) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.workflow(scope, serverId, event.workflowId) });
