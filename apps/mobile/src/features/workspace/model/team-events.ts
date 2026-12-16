@@ -1,4 +1,5 @@
 import type { AgentEvent, TeamRealtimeEvent } from "@codebot/contracts/ipc";
+import type { ProjectsWireEvent } from "@codebot/contracts/team-protocol/projects-v1";
 import { type PlanLimits, withUsageEvent } from "@codebot/team-client/plan-limits";
 import { reconcilePendingRequests } from "@codebot/team-client/runtime-attention";
 import { type QueryClient, replaceEqualDeep } from "@tanstack/react-query";
@@ -9,6 +10,28 @@ import { applyMobileQueueEvent } from "./queue-cache";
 import { applyTaskEvent } from "./task-cache";
 
 export type WorkspaceTeamEvent = AgentEvent | TeamRealtimeEvent;
+
+export function isProjectEvent(event: WorkspaceTeamEvent | ProjectsWireEvent): event is ProjectsWireEvent {
+  return (
+    event.type === "projects-changed" ||
+    event.type === "project-chats-changed" ||
+    event.type === "project-activity-changed"
+  );
+}
+
+/**
+ * A project was created, changed, archived or deleted on the computer, or its chats changed: the project folders of the
+ * agent list change at once, not after the next poll.
+ */
+export function applyProjectEvent(
+  queryClient: QueryClient,
+  scope: QueryScope,
+  serverId: string,
+  event: ProjectsWireEvent,
+): void {
+  if (event.type !== "project-activity-changed")
+    void queryClient.invalidateQueries({ queryKey: queryKeys.sidebarProjects(scope, serverId) });
+}
 
 export function applyBrowserEvent(liveState: LiveWorkspaceStore, serverId: string, event: WorkspaceTeamEvent): void {
   if (event.type === "runtime-snapshot") {

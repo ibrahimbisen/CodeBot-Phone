@@ -238,8 +238,8 @@ import type { BrowserViewBridgeEvent, RemoteBrowserViewSession } from "@/feature
 import type { MobileChannelStore } from "@/features/channels/model/channel-store";
 import type { MessageFileTarget } from "@/features/chat/model/message-file-target";
 import type { LivePageDocument } from "@/features/live-pages/model/live-pages-wire";
-import type { VelmBoardPicture, VelmBoards } from "@/features/velm/model/velm-wire";
 import type { ProviderAdmin } from "@/features/servers/model/provider-admin";
+import type { VelmBoardPicture, VelmBoards } from "@/features/velm/model/velm-wire";
 import type { RemoteDesktopConnection } from "@/features/workspace/components/remote-team-transport";
 import type { MobileConversationStore } from "./conversation-store";
 import type { LiveWorkspaceStore } from "./live-workspace-store";
@@ -396,6 +396,8 @@ export interface MobileWorkspaceContextValue {
   pinnedAgentIds: string[];
   pinnedChannelIds: string[];
   hiddenChannelIds: string[];
+  /** The channels that this person archived on the computer: the list does not show them. */
+  archivedChannelIds: string[];
   hideChannel: (channelId: string, serverId: string) => boolean;
   unhideChannel: (channelId: string, serverId: string) => boolean;
   toggleChannelPin: (channelId: string, serverId: string) => ToggleAgentPinResult;
@@ -1014,6 +1016,7 @@ type MobileWorkspaceStateKey =
   | "pinnedWorkflowIds"
   | "collapsedSectionIds"
   | "hiddenChannelIds"
+  | "archivedChannelIds"
   | "hidesAgentsOnServer"
   | "hiddenAgentsWorkOnServer"
   | "canUnhideAgent"

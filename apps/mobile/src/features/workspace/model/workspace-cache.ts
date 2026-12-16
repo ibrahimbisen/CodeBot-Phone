@@ -23,6 +23,7 @@ import { decodeAgentSummaries, decodeSidebarLayout, type RemoteAgent } from "./w
 interface CachedServer {
   agents: RemoteAgent[];
   hidden: string[] | null;
+  archive: { agents: string[]; channels: string[] } | null;
   colors: { agentId: string; color: AvatarColor }[] | null;
   sidebar: SidebarLayoutSnapshot | null;
   conversations: ConversationPage[];
@@ -109,6 +110,13 @@ function decodeCachedChannels(value: unknown): CachedServer["channels"] {
   }
 }
 
+function decodeCachedArchive(value: unknown): CachedServer["archive"] {
+  if (!isDynamicRecord(value) || !Array.isArray(value.agents) || !Array.isArray(value.channels)) return null;
+  return value.agents.every(isString) && value.channels.every(isString)
+    ? { agents: value.agents, channels: value.channels }
+    : null;
+}
+
 function decodeCachedServer(value: unknown): CachedServer {
   if (
     !isDynamicRecord(value) ||
@@ -121,6 +129,7 @@ function decodeCachedServer(value: unknown): CachedServer {
   return {
     agents: decodeAgentSummaries(value.agents),
     hidden: value.hidden,
+    archive: decodeCachedArchive(value.archive),
     colors: decodeCachedColors(value.colors),
     sidebar: value.sidebar === null ? null : decodeSidebarLayout(value.sidebar),
     conversations: value.conversations.map(decodeConversationPage),

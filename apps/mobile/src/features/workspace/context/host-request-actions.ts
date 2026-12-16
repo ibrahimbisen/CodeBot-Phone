@@ -33,11 +33,12 @@ import {
   isQueueSnapshot,
   isRoutine,
   isRoutineRun,
+  isSidebarArchiveSnapshot,
+  isSidebarPlacementsSnapshot,
   LEGACY_RESPONSE_STYLE,
   MCP_SERVERS_CAPABILITY,
   type RoutineCalendarOwner,
   type RoutineFields,
-  isSidebarPlacementsSnapshot,
   type SetAgentHiddenInput,
   type SidebarPlacements,
   STORAGE_CAPABILITY,
@@ -164,7 +165,6 @@ import {
   LIBRARY_FOLDERS_ROUTES,
 } from "@codebot/contracts/team-protocol/library-folders-v1";
 import { LIVE_PAGES_CAPABILITY, LIVE_PAGES_ROUTES } from "@codebot/contracts/team-protocol/live-pages-v1";
-import { VELM_CAPABILITY, VELM_ROUTES } from "@codebot/contracts/team-protocol/velm-v1";
 import { LIVE_VOICE_CAPABILITY } from "@codebot/contracts/team-protocol/live-voice-v1";
 import {
   MACHINE_RESOURCES_CAPABILITY,
@@ -200,6 +200,10 @@ import {
   SIDE_QUESTION_ROUTES,
 } from "@codebot/contracts/team-protocol/side-question-v1";
 import {
+  SIDEBAR_ARCHIVE_CAPABILITY,
+  SIDEBAR_ARCHIVE_ROUTES,
+} from "@codebot/contracts/team-protocol/sidebar-archive-v1";
+import {
   SIDEBAR_PLACEMENTS_CAPABILITY,
   SIDEBAR_PLACEMENTS_ROUTES,
 } from "@codebot/contracts/team-protocol/sidebar-placements-v1";
@@ -221,6 +225,7 @@ import { VAULT_CAPABILITY } from "@codebot/contracts/team-protocol/vault-v1";
 import { VAULT_V2_CAPABILITY } from "@codebot/contracts/team-protocol/vault-v2";
 import { VAULT_V3_CAPABILITY } from "@codebot/contracts/team-protocol/vault-v3";
 import { VAULT_V4_CAPABILITY } from "@codebot/contracts/team-protocol/vault-v4";
+import { VELM_CAPABILITY, VELM_ROUTES } from "@codebot/contracts/team-protocol/velm-v1";
 import { WHATSAPP_CONNECTOR_CAPABILITY } from "@codebot/contracts/team-protocol/whatsapp-connector-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@codebot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "@codebot/contracts/team-protocol/whatsapp-status-reactions-v1";
@@ -428,8 +433,8 @@ import {
   decodeLivePagePreview,
   decodeLivePagesList,
 } from "@/features/live-pages/model/live-pages-wire";
-import { decodeVelmBoardPicture, decodeVelmBoards } from "@/features/velm/model/velm-wire";
 import { createProviderAdmin } from "@/features/servers/model/provider-admin";
+import { decodeVelmBoardPicture, decodeVelmBoards } from "@/features/velm/model/velm-wire";
 import { saveAgentAvatar, savedAgentAvatar } from "@/features/workspace/model/agent-avatar-cache";
 import { decodeConversationSearchPage } from "@/features/workspace/model/conversation";
 import { type QueryScope, queryKeys } from "@/features/workspace/model/query-keys";
@@ -734,6 +739,20 @@ export async function writeHostAgentHidden(
   input: SetAgentHiddenInput,
 ): Promise<HiddenAgent[]> {
   return (await runTeamRequest(setAgentHidden(request, input))).agents;
+}
+
+function decodeSidebarArchive(value: unknown): { agents: string[]; channels: string[] } {
+  if (!isSidebarArchiveSnapshot(value)) throw new Error("Invalid sidebar archive response.");
+  return { agents: value.agents, channels: value.channels };
+}
+
+/** The agents and channels that this person archived on the computer (the desktop sidebar hides them too). */
+export async function readHostSidebarArchive(
+  request: TeamApiRequest,
+  capabilities: readonly string[],
+): Promise<{ agents: string[]; channels: string[] } | null> {
+  if (!capabilities.includes(SIDEBAR_ARCHIVE_CAPABILITY)) return null;
+  return request("POST", SIDEBAR_ARCHIVE_ROUTES.read, decodeSidebarArchive, {});
 }
 
 export function hostKeepsAgentColors(capabilities: readonly string[] | undefined): boolean {

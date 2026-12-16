@@ -94,6 +94,7 @@ export function MobileSearchResults({
     activeAgents,
     activeServer,
     hiddenChannelIds,
+    archivedChannelIds,
     searchMessages,
     canSearchFiles,
     searchFiles,
@@ -112,9 +113,12 @@ export function MobileSearchResults({
   const channels = useMemo(
     () =>
       channelState.supported
-        ? channelState.channels.filter((channel) => !channel.archived && !hiddenChannelIds.includes(channel.id))
+        ? channelState.channels.filter(
+            (channel) =>
+              !channel.archived && !hiddenChannelIds.includes(channel.id) && !archivedChannelIds.includes(channel.id),
+          )
         : [],
-    [channelState.supported, channelState.channels, hiddenChannelIds],
+    [channelState.supported, channelState.channels, hiddenChannelIds, archivedChannelIds],
   );
   const agentsById = useMemo(() => new Map(activeAgents.map((agent) => [agent.id, agent])), [activeAgents]);
   const settings = useSearchSettings(channelState.supported);
