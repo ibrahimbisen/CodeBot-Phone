@@ -1,4 +1,4 @@
-import type { ChannelSummary, SidebarLayoutAction, SidebarLayoutSnapshot } from "@codebot/contracts/ipc";
+import type { AgentTask, ChannelSummary, SidebarLayoutAction, SidebarLayoutSnapshot } from "@codebot/contracts/ipc";
 import {
   SIDEBAR_UNASSIGNED_SECTION_ID,
   sidebarFolderAncestors,
@@ -7,7 +7,10 @@ import {
 } from "@codebot/contracts/ipc";
 import type { MobileTranslate } from "@codebot/i18n/mobile";
 import { currentText } from "@/shared/lib/text";
+import { isProjectSectionId } from "./project-folders";
 import type { MobileAgent } from "./workspace-types";
+
+export { isProjectSectionId, sidebarThreads, withProjectFolders } from "./project-folders";
 
 export type MobileSidebarItem =
   | { kind: "waiting"; id: string; count: number }
@@ -23,7 +26,12 @@ export type MobileSidebarItem =
       empty: boolean;
     }
   | { kind: "agent"; id: string; agent: MobileAgent }
-  | { kind: "channel"; id: string; channel: ChannelSummary };
+  | { kind: "channel"; id: string; channel: ChannelSummary }
+  | { kind: "thread"; id: string; agentId: string; task: AgentTask }
+  | { kind: "subagents"; id: string; agentId: string; messageId: string; running: number; title: string };
+
+/** The rows under an agent row: its open threads and its running subagents (like the desktop sidebar). */
+export type MobileAgentChildItem = Extract<MobileSidebarItem, { kind: "thread" | "subagents" }>;
 
 type MobileChatItem = Extract<MobileSidebarItem, { kind: "agent" | "channel" }>;
 
@@ -66,9 +74,18 @@ export function mobileSidebarItems(
   channels: ChannelSummary[],
   collapsedSectionIds: ReadonlySet<string> = new Set(),
   t: MobileTranslate = currentText().t,
-  order: { recent?: boolean; unreadFirst?: ReadonlySet<string> | null; aside?: ReadonlySet<string> | null } = {},
+  order: {
+    recent?: boolean;
+    unreadFirst?: ReadonlySet<string> | null;
+    aside?: ReadonlySet<string> | null;
+    children?: (agentId: string) => readonly MobileAgentChildItem[];
+  } = {},
 ): MobileSidebarItem[] {
-  const { recent, unreadFirst, aside } = order;
+  const { recent, unreadFirst, aside, children } = order;
+  const withChildren = (group: readonly MobileSidebarItem[]): MobileSidebarItem[] =>
+    children
+      ? group.flatMap((item): MobileSidebarItem[] => (item.kind === "agent" ? [item, ...children(item.id)] : [item]))
+      : [...group];
   const sorted = chatItems(layout, agents, channels);
   const chats = unreadFirst
     ? [
@@ -78,7 +95,7 @@ export function mobileSidebarItems(
     : recent
       ? byRecent(sorted)
       : sorted;
-  if (!layout) return aside ? chats.filter((chat) => !aside.has(chat.id)) : chats;
+  if (!layout) return withChildren(aside ? chats.filter((chat) => !aside.has(chat.id)) : chats);
   const names = new Map(layout.sections.map((section) => [section.id, section.name]));
   const groups = new Map<string, MobileSidebarItem[]>();
   for (const chat of chats) {
@@ -94,8 +111,9 @@ export function mobileSidebarItems(
     if (ancestorIds.some((ancestorId) => collapsedSectionIds.has(ancestorId))) return [];
     const all = groups.get(id) ?? [];
     const group = aside ? all.filter((chat) => !aside.has(chat.id)) : all;
-    const custom = names.has(id);
-    const title = custom
+    const named = names.has(id);
+    const custom = named && !isProjectSectionId(id);
+    const title = named
       ? names.get(id)
       : id === SIDEBAR_UNASSIGNED_SECTION_ID
         ? t("mobile.workspace.section.agents")
@@ -106,19 +124,23 @@ export function mobileSidebarItems(
       {
         kind: "section" as const,
         id,
-        name: custom ? sidebarFolderPath(layout, parents, id).join(" / ") : title,
+        name: named ? sidebarFolderPath(layout, parents, id).join(" / ") : title,
         title,
         parentName: (parentId && names.get(parentId)) ?? null,
         ancestorIds,
         custom,
         empty: all.length === 0 && ![...parents.values()].includes(id),
       },
-      ...(collapsedSectionIds.has(id) ? [] : group),
+      ...(collapsedSectionIds.has(id) ? [] : withChildren(group)),
     ];
   });
 }
 
-export function mobileWaitingItems(layout: SidebarLayoutSnapshot | null, agents: MobileAgent[]): MobileSidebarItem[] {
+export function mobileWaitingItems(
+  layout: SidebarLayoutSnapshot | null,
+  agents: MobileAgent[],
+  children?: (agentId: string) => readonly MobileAgentChildItem[],
+): MobileSidebarItem[] {
   if (agents.length === 0) return [];
   const positions = new Map(layout?.agentOrder.map((id, index) => [id, index]));
   const sorted = [...agents].sort(
@@ -126,7 +148,7 @@ export function mobileWaitingItems(layout: SidebarLayoutSnapshot | null, agents:
   );
   return [
     { kind: "waiting", id: "needs-you", count: sorted.length },
-    ...sorted.map((agent) => ({ kind: "agent" as const, id: agent.id, agent })),
+    ...sorted.flatMap((agent) => [{ kind: "agent" as const, id: agent.id, agent }, ...(children?.(agent.id) ?? [])]),
   ];
 }
 

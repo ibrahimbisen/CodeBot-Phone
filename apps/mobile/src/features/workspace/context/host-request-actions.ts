@@ -179,6 +179,7 @@ import {
 } from "@codebot/contracts/team-protocol/model-visibility-kept-v1";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "@codebot/contracts/team-protocol/onepassword-connector-v1";
 import { PASSWORD_MANAGERS_CAPABILITY } from "@codebot/contracts/team-protocol/password-managers-v1";
+import { PROJECTS_V1_CAPABILITY, PROJECTS_V1_ROUTES } from "@codebot/contracts/team-protocol/projects-v1";
 import { PROVIDER_ACCOUNT_MODELS_CAPABILITY } from "@codebot/contracts/team-protocol/provider-account-models-v1";
 import { PROVIDER_ACCOUNT_POOL_CAPABILITY } from "@codebot/contracts/team-protocol/provider-account-pool-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@codebot/contracts/team-protocol/provider-accounts-v1";
@@ -431,6 +432,7 @@ import type {
   MobileWorkspaceCapabilityCheck,
   MobileWorkspaceState,
   ServerUpdateAccess,
+  SidebarProject,
 } from "@/features/workspace/model/workspace-types";
 
 export type WorkspaceRequest = <T>(
@@ -525,6 +527,7 @@ type HostRequestActions = Pick<
   | "setAgentDefaultChoice"
   | "loadBackgroundProcesses"
   | "stopBackgroundProcess"
+  | "loadSidebarProjects"
   | "loadAgentSpeed"
   | "updateAgentSpeed"
   | "loadAgentInstructions"
@@ -731,11 +734,23 @@ export async function writeHostAgentColor(
   return (await request("POST", AGENT_COLORS_ROUTES.set, decodeAgentColorsSnapshot, { agentId, color })).agents;
 }
 
+/** The fields of a project that the agent list needs. A project with another shape is left out, not the whole list. */
+function decodeSidebarProjects(value: unknown): SidebarProject[] {
+  if (!Array.isArray(value)) throw new Error("Invalid projects response.");
+  return value.flatMap((item): SidebarProject[] => {
+    if (!isDynamicRecord(item) || !isString(item.id) || !isString(item.name) || !Array.isArray(item.agentIds))
+      return [];
+    if (item.archivedAt !== null && item.archivedAt !== undefined) return [];
+    return [{ id: item.id, name: item.name, agentIds: item.agentIds.filter(isString) }];
+  });
+}
+
 export function createHostRequestChecks(capabilities: ServerCapabilities): HostRequestChecks {
   const has = (serverId: string, capability: string) => hasCapability(capabilities, serverId, capability);
   return {
     canSearchFiles: (serverId) => has(serverId, CONVERSATION_FILE_SEARCH_CAPABILITY),
     canUseTasks: (serverId) => has(serverId, AGENT_TASKS_CAPABILITY),
+    canUseProjects: (serverId) => has(serverId, PROJECTS_V1_CAPABILITY),
     canRunQueuedMessageAsTask: (serverId) =>
       has(serverId, AGENT_QUEUE_TASK_CAPABILITY) && has(serverId, AGENT_TASKS_CAPABILITY),
     canEditThreads: (serverId) => has(serverId, AGENT_THREADS_CAPABILITY),
@@ -1612,6 +1627,10 @@ export function createHostRequestActions({
         { agentIds: [...input.agentIds], setting: input.setting, choice: input.choice },
         serverId,
       );
+    },
+    loadSidebarProjects: async (serverId) => {
+      if (!has(serverId, PROJECTS_V1_CAPABILITY)) return [];
+      return request("POST", PROJECTS_V1_ROUTES.list, decodeSidebarProjects, {}, serverId);
     },
     loadBackgroundProcesses: async (serverId) => {
       requireCapability(capabilities, serverId, BACKGROUND_PROCESSES_CAPABILITY, "mobile.agent.host.unsupported");

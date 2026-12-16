@@ -43,6 +43,7 @@ function railEntries(
     if (item.kind === "agent") entries.push({ kind: "agent", key: `agent:${item.id}`, agent: item.agent });
     else if (item.kind === "channel")
       entries.push({ kind: "channel", key: `channel:${item.id}`, channel: item.channel });
+    else if (item.kind === "thread" || item.kind === "subagents") continue;
     else if (entries.length > 0) entries.push({ kind: "divider", key: `${item.kind}:${item.id}` });
   }
   return entries;

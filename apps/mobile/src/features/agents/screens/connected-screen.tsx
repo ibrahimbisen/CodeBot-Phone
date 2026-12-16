@@ -24,6 +24,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
+import { AgentSubagentsChildRow, AgentThreadChildRow } from "@/features/agents/components/agent-child-rows";
 import { CROWD_TOP } from "@/features/agents/components/agent-crowd";
 import {
   type AgentListRevealState,
@@ -50,6 +51,7 @@ import {
 } from "@/features/agents/components/home-backdrop-card";
 import { PinnedAgentsGrid } from "@/features/agents/components/pinned-agents-grid";
 import { SidebarSectionHeader } from "@/features/agents/components/sidebar-section-header";
+import { useAgentChildItems, useSidebarProjects } from "@/features/agents/components/use-agent-child-items";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { ChannelListRow } from "@/features/channels/components/channel-list";
 import { useChannels } from "@/features/channels/components/use-channels";
@@ -88,6 +90,7 @@ import {
   mobileSidebarItems,
   mobileUnreadItems,
   mobileWaitingItems,
+  withProjectFolders,
 } from "@/features/workspace/model/sidebar-layout";
 import { SplitPaneLayers, useSplitLayout } from "@/shared/components/adaptive-split";
 import { AndroidBlurTarget } from "@/shared/components/android-header-blur";
@@ -455,9 +458,16 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   );
   const [dragging, setDragging] = useState(false);
   const heldItems = useRef<MobileSidebarItem[] | null>(null);
+  const activeAgentIds = useMemo(() => activeAgents.map((agent) => agent.id), [activeAgents]);
+  const projects = useSidebarProjects(activeServer.id, activeServerOnline);
+  const listLayout = useMemo(
+    () => withProjectFolders(sidebar?.layout ?? null, projects, activeAgentIds),
+    [sidebar?.layout, projects, activeAgentIds],
+  );
+  const agentChildren = useAgentChildItems(activeServer.id, activeAgentIds, activeServerOnline);
   const items = useMemo(() => {
     if (dragging && chatOrder !== "manual" && heldItems.current) return heldItems.current;
-    const layout = sidebar?.layout ?? null;
+    const layout = listLayout;
     const listedAgents = unpinnedAgents.filter((agent) => !waitingAgentIds.has(agent.id));
     const listedChannels = openChannels.filter((channel) => !pinnedChannelIds.includes(channel.id));
     const unread = unreadChatIds;
@@ -466,6 +476,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       ...mobileWaitingItems(
         layout,
         unpinnedAgents.filter((agent) => waitingAgentIds.has(agent.id)),
+        agentChildren,
       ),
       ...(grouped
         ? mobileUnreadItems(
@@ -478,12 +489,14 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
         recent: chatOrder === "recent",
         unreadFirst: chatOrder === "unread-first" ? unread : null,
         aside: grouped ? unread : null,
+        children: agentChildren,
       }),
     ];
     heldItems.current = next;
     return next;
   }, [
-    sidebar?.layout,
+    listLayout,
+    agentChildren,
     unpinnedAgents,
     waitingAgentIds,
     openChannels,
@@ -581,7 +594,6 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     return ids;
   }, [items, collapsedSectionIds]);
   const unreadCounts = useUnreadCounts();
-  const activeAgentIds = useMemo(() => activeAgents.map((agent) => agent.id), [activeAgents]);
   useHomeThreadState(activeServer.id, activeAgentIds);
   const folderUnreadKey = useMemo(() => {
     if (!collapsedSectionIds.size) return "[]";
@@ -610,9 +622,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const toggleSection = useCallback(
     (sectionId: string) => {
       setCollapseLayout(sidebarLayout);
-      workspace().toggleSectionCollapsed(serverId, sectionId, sidebarLayout?.order ?? []);
+      workspace().toggleSectionCollapsed(serverId, sectionId, listLayout?.order ?? []);
     },
-    [serverId, sidebarLayout, workspace],
+    [serverId, sidebarLayout, listLayout, workspace],
   );
   const rowOffset = hasPins ? 1 + pinnedAgents.length + pinnedChannels.length : 0;
   const renderRow = useCallback(
@@ -645,6 +657,20 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
               />
             </SectionDropTarget>
           </AgentListRowReveal>
+        </CollapsingRow>
+      ) : item.kind === "thread" ? (
+        <CollapsingRow collapsed={collapsedRowIds.has(item.id)}>
+          <AgentThreadChildRow serverId={activeServer.id} agentId={item.agentId} task={item.task} />
+        </CollapsingRow>
+      ) : item.kind === "subagents" ? (
+        <CollapsingRow collapsed={collapsedRowIds.has(item.id)}>
+          <AgentSubagentsChildRow
+            serverId={activeServer.id}
+            agentId={item.agentId}
+            messageId={item.messageId}
+            running={item.running}
+            title={item.title}
+          />
         </CollapsingRow>
       ) : item.kind === "channel" ? (
         <TransitioningChatRow

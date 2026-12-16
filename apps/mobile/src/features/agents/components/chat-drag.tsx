@@ -36,7 +36,7 @@ import {
   type ListFrame,
   type PinnedTileFrame,
 } from "@/features/workspace/model/chat-drag";
-import type { MobileSidebarItem } from "@/features/workspace/model/sidebar-layout";
+import { isProjectSectionId, type MobileSidebarItem } from "@/features/workspace/model/sidebar-layout";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { isAndroid } from "@/shared/lib/platform";
@@ -157,10 +157,12 @@ export function ChatDragProvider({ screen, children }: PropsWithChildren<{ scree
       }
       if (item.kind === "section") {
         sectionId = item.id;
+        if (isProjectSectionId(item.id)) continue;
         const rect = measure(views.current.get(sectionDragKey(item.id)));
         if (rect) list.push({ kind: "section", id: item.id, rect, open: !collapsedSectionIds?.has(item.id) });
         continue;
       }
+      if (item.kind === "thread" || item.kind === "subagents" || isProjectSectionId(sectionId)) continue;
       const chat: SidebarPin = { kind: item.kind, id: item.id };
       const rect = measure(views.current.get(chatDragKey("row", chat)));
       if (rect) list.push({ kind: "chat", chat, sectionId, rect });

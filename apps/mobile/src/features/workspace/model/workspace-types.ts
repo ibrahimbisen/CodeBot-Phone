@@ -256,6 +256,13 @@ type MessageDeleteTarget =
 
 export type ServerUpdateAccess = "admin" | "member";
 
+/** A project of the host, shown as a folder of the agent list like on the desktop. */
+export interface SidebarProject {
+  id: string;
+  name: string;
+  agentIds: string[];
+}
+
 export type MobileServerState = "unknown" | "connecting" | "online" | "offline" | "error";
 export type MobileServerDirectoryState = "loading" | "ready" | "error";
 
@@ -693,6 +700,8 @@ export interface MobileWorkspaceContextValue {
   setAgentDefaultChoice: (input: SetAgentDefaultChoiceInput, serverId: string) => Promise<AgentDefaultsOverview>;
   canManageBackgroundProcesses: (serverId: string) => boolean;
   loadBackgroundProcesses: (serverId: string) => Promise<BackgroundProcess[] | null>;
+  /** The projects that are not archived, for the project folders of the agent list (`projects-v1`). */
+  loadSidebarProjects: (serverId: string) => Promise<SidebarProject[]>;
   stopBackgroundProcess: (id: string, serverId: string) => Promise<void>;
   loadAgentSpeed: (agentId: string, serverId: string) => Promise<AgentSpeedSettings | null>;
   updateAgentSpeed: (input: UpdateAgentSpeedInput, serverId: string) => Promise<AgentSpeedSettings>;
@@ -746,6 +755,7 @@ export interface MobileWorkspaceContextValue {
   canSearchFiles: (serverId: string) => boolean;
   searchFiles: (query: string, serverId: string, cursor?: string) => Promise<ConversationFileSearchPage>;
   canUseTasks: (serverId: string) => boolean;
+  canUseProjects: (serverId: string) => boolean;
   canRunQueuedMessageAsTask: (serverId: string) => boolean;
   canEditThreads: (serverId: string) => boolean;
   canReadThreads: (serverId: string) => boolean;
@@ -873,6 +883,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canInstallAgentTemplate"
   | "canSearchFiles"
   | "canUseTasks"
+  | "canUseProjects"
   | "canRunQueuedMessageAsTask"
   | "canEditThreads"
   | "canReadThreads"
