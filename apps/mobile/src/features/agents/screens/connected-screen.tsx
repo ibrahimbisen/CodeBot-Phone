@@ -14,6 +14,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { useAppActive } from "@/shared/lib/use-app-active";
+import { FOLDER_INDENT } from "@/features/agents/components/sidebar-section-header";
 import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type FlatList, Pressable, StyleSheet, View, type ViewInstance, type ViewStyle } from "react-native";
 import Animated, {
@@ -207,7 +208,9 @@ const TransitioningChatRow = memo(function TransitioningChatRow({
   index,
   reveal,
   collapsed,
+  depth,
 }: ChatRowTarget & {
+  depth: number;
   index: number;
   reveal: AgentListRevealState;
   collapsed: boolean;
@@ -222,13 +225,13 @@ const TransitioningChatRow = memo(function TransitioningChatRow({
       >
         <AgentListRowReveal index={index} reveal={reveal} skip={motion === "unpin"}>
           {agent ? (
-            <AgentListRow agent={agent} leftInset={15} rightInset={24} />
+            <AgentListRow agent={agent} leftInset={15 + depth * FOLDER_INDENT} rightInset={24} />
           ) : channel && serverId && channelAgents ? (
             <ChannelListRow
               channel={channel}
               serverId={serverId}
               agents={channelAgents}
-              leftInset={15}
+              leftInset={15 + depth * FOLDER_INDENT}
               rightInset={24}
             />
           ) : null}
@@ -699,6 +702,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                 custom={item.custom}
                 empty={item.empty}
                 unread={folderUnread.get(item.id) ?? 0}
+                depth={item.depth}
+                chatCount={item.chatCount}
+                project={item.project}
                 visibleSectionIds={visibleSectionIds}
                 collapsed={collapsedSectionIds.has(item.id)}
                 first={index === 0}
@@ -709,7 +715,12 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
         </CollapsingRow>
       ) : item.kind === "thread" ? (
         <CollapsingRow collapsed={collapsedRowIds.has(item.id)}>
-          <AgentThreadChildRow serverId={activeServer.id} agentId={item.agentId} task={item.task} />
+          <AgentThreadChildRow
+            serverId={activeServer.id}
+            agentId={item.agentId}
+            task={item.task}
+            depth={item.depth ?? 0}
+          />
         </CollapsingRow>
       ) : item.kind === "subagents" ? (
         <CollapsingRow collapsed={collapsedRowIds.has(item.id)}>
@@ -719,11 +730,13 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
             messageId={item.messageId}
             running={item.running}
             title={item.title}
+            depth={item.depth ?? 0}
           />
         </CollapsingRow>
       ) : item.kind === "channel" ? (
         <TransitioningChatRow
           channel={item.channel}
+          depth={item.depth ?? 0}
           serverId={activeServer.id}
           channelAgents={channelAgents}
           index={index + rowOffset}
@@ -733,6 +746,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       ) : (
         <TransitioningChatRow
           agent={item.agent}
+          depth={item.depth ?? 0}
           index={index + rowOffset}
           reveal={listReveal}
           collapsed={collapsedRowIds.has(item.id)}

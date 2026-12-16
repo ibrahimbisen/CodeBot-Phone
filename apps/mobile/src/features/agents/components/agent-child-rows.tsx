@@ -9,6 +9,7 @@ import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 import { CHAT_ROW_AVATAR_SIZE } from "./chat-row";
+import { FOLDER_INDENT } from "./sidebar-section-header";
 
 /** Child rows start under the name of the agent, after its avatar, like the threads of the desktop sidebar. */
 const CHILD_INDENT = CHAT_ROW_AVATAR_SIZE;
@@ -17,10 +18,12 @@ export function AgentThreadChildRow({
   serverId,
   agentId,
   task,
+  depth = 0,
 }: {
   serverId: string;
   agentId: string;
   task: AgentTask;
+  depth?: number;
 }) {
   const open = useCallback(
     (opened: AgentTask) =>
@@ -28,7 +31,7 @@ export function AgentThreadChildRow({
     [serverId, agentId],
   );
   return (
-    <View style={{ paddingLeft: CHILD_INDENT }}>
+    <View style={{ paddingLeft: CHILD_INDENT + depth * FOLDER_INDENT }}>
       <TaskListRow task={task} onPress={open} />
     </View>
   );
@@ -40,18 +43,20 @@ export function AgentSubagentsChildRow({
   messageId,
   running,
   title,
+  depth = 0,
 }: {
   serverId: string;
   agentId: string;
   messageId: string;
   running: number;
   title: string;
+  depth?: number;
 }) {
   const { t } = useText();
   const accent = String(useCSSVariable("--codebot-accent-text"));
   const label = t("mobile.chat.subagents.running", { count: running });
   return (
-    <View style={{ paddingLeft: CHILD_INDENT }}>
+    <View style={{ paddingLeft: CHILD_INDENT + depth * FOLDER_INDENT }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={title ? `${label}, ${title}` : label}

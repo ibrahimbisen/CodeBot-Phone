@@ -24,11 +24,25 @@ export type MobileSidebarItem =
       ancestorIds: readonly string[];
       custom: boolean;
       empty: boolean;
+      /** How many folders hold this one. The desktop indents each level by one step. */
+      depth: number;
+      /** The chats in this folder and the folders in it, shown as "(n)" when the folder is closed. */
+      chatCount: number;
+      /** A project folder: it has a project record and a working folder. */
+      project: boolean;
     }
-  | { kind: "agent"; id: string; agent: MobileAgent }
-  | { kind: "channel"; id: string; channel: ChannelSummary }
-  | { kind: "thread"; id: string; agentId: string; task: AgentTask }
-  | { kind: "subagents"; id: string; agentId: string; messageId: string; running: number; title: string };
+  | { kind: "agent"; id: string; agent: MobileAgent; depth?: number }
+  | { kind: "channel"; id: string; channel: ChannelSummary; depth?: number }
+  | { kind: "thread"; id: string; agentId: string; task: AgentTask; depth?: number }
+  | {
+      kind: "subagents";
+      id: string;
+      agentId: string;
+      messageId: string;
+      running: number;
+      title: string;
+      depth?: number;
+    };
 
 /** The rows under an agent row: its open threads and its running subagents (like the desktop sidebar). */
 export type MobileAgentChildItem = Extract<MobileSidebarItem, { kind: "thread" | "subagents" }>;
@@ -120,6 +134,16 @@ export function mobileSidebarItems(
         : undefined;
     if (title === undefined || (id === SIDEBAR_UNASSIGNED_SECTION_ID && group.length === 0)) return [];
     const parentId = parents.get(id);
+    const depth = ancestorIds.length;
+    const chatCount = layout.order.reduce(
+      (total, otherId) =>
+        otherId === id || sidebarFolderAncestors(parents, otherId).includes(id)
+          ? total + (groups.get(otherId) ?? []).filter((chat) => !aside?.has(chat.id)).length
+          : total,
+      0,
+    );
+    const indented = (items: MobileSidebarItem[]): MobileSidebarItem[] =>
+      depth === 0 ? items : items.map((item) => ({ ...item, depth }) as MobileSidebarItem);
     return [
       {
         kind: "section" as const,
@@ -130,8 +154,11 @@ export function mobileSidebarItems(
         ancestorIds,
         custom,
         empty: all.length === 0 && ![...parents.values()].includes(id),
+        depth,
+        chatCount,
+        project: isProjectSectionId(id),
       },
-      ...(collapsedSectionIds.has(id) ? [] : withChildren(group)),
+      ...(collapsedSectionIds.has(id) ? [] : indented(withChildren(group))),
     ];
   });
 }

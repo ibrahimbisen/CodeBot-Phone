@@ -12,7 +12,9 @@ import { useThemeColor } from "heroui-native/hooks";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Ellipsis from "lucide-react-native/icons/ellipsis";
 import Folder from "lucide-react-native/icons/folder";
+import FolderDot from "lucide-react-native/icons/folder-dot";
 import FolderOpen from "lucide-react-native/icons/folder-open";
+import FolderOpenDot from "lucide-react-native/icons/folder-open-dot";
 import { memo, useRef, useState } from "react";
 import { Alert, Pressable, View } from "react-native";
 import Animated, { cubicBezier } from "react-native-reanimated";
@@ -29,6 +31,9 @@ import { currentText, useText } from "@/shared/lib/text";
 import { END_X, MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { typeScale } from "@/shared/lib/type-scale";
 
+/** The desktop indents each folder level by 12 points. */
+export const FOLDER_INDENT = 12;
+
 const OPEN_ROTATION = `${90 * END_X}deg`;
 
 export const SidebarSectionHeader = memo(function SidebarSectionHeader({
@@ -39,6 +44,9 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
   custom,
   empty,
   unread,
+  depth: level,
+  chatCount,
+  project,
   visibleSectionIds,
   collapsed,
   first,
@@ -51,6 +59,9 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
   custom: boolean;
   empty: boolean;
   unread: number;
+  depth: number;
+  chatCount: number;
+  project: boolean;
   visibleSectionIds: readonly string[];
   collapsed: boolean;
   first: boolean;
@@ -149,11 +160,16 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
       ? [{ id: "delete", title: t("mobile.agent.section.delete"), attributes: { disabled, destructive: true } }]
       : []),
   ];
-  const FolderIcon = collapsed || empty ? Folder : FolderOpen;
+  const closedIcon = collapsed || empty;
+  // A project is a folder with a small dot. A plain folder has no dot. Both have the same size and color.
+  const FolderIcon = project ? (closedIcon ? FolderDot : FolderOpenDot) : closedIcon ? Folder : FolderOpen;
   const showUnread = custom && collapsed && unread > 0;
   const toggleLabel = t(collapsed ? "mobile.agent.section.expand" : "mobile.agent.section.collapse", { name });
   return (
-    <View className={first ? "pr-3 pl-5" : "pt-7.5 pr-3 pl-5"}>
+    <View
+      className={first ? "pr-3" : level > 0 ? "pt-2 pr-3" : "pt-7.5 pr-3"}
+      style={{ paddingLeft: 20 + level * FOLDER_INDENT }}
+    >
       <View className="flex-row items-center">
         <Pressable
           accessibilityRole="button"
@@ -170,13 +186,18 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
           style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
         >
           <Typography.Paragraph className="font-medium shrink text-muted" numberOfLines={1} style={typeScale.caption}>
-            {parentName ? (
+            {level === 0 && parentName ? (
               <Typography.Paragraph className="font-normal text-muted" style={typeScale.caption}>
                 {`${parentName} / `}
               </Typography.Paragraph>
             ) : null}
             {title}
           </Typography.Paragraph>
+          {collapsed && chatCount > 0 ? (
+            <Typography.Paragraph className="text-muted" style={typeScale.caption}>
+              {`(${format.number(chatCount)})`}
+            </Typography.Paragraph>
+          ) : null}
           {showUnread ? (
             <View className="h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5">
               <Typography.Paragraph className="font-semibold" style={[typeScale.small, { color: accentForeground }]}>
@@ -184,7 +205,7 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
               </Typography.Paragraph>
             </View>
           ) : null}
-          {custom ? (
+          {custom || project ? (
             <FolderIcon size={14} color={muted} strokeWidth={2} />
           ) : (
             <Animated.View

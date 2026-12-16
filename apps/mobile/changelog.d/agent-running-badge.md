@@ -15,3 +15,7 @@
 
 - Under an agent, the list now shows only the threads and subagents that run right now, like the desktop sidebar. A
   row goes away when its turn ends. Finished threads stay in the thread tabs inside the chat of the agent.
+
+- The agent list indents folders and projects like the desktop sidebar: each level goes in one step, and the agents
+  in a folder go in with it. A closed folder shows how many chats it holds, like "(3)". A project has a folder icon
+  with a small dot; a plain folder has no dot.
