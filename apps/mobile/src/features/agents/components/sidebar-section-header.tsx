@@ -163,7 +163,7 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
   const closedIcon = collapsed || empty;
   // A project is a folder with a small dot. A plain folder has no dot. Both have the same size and color.
   const FolderIcon = project ? (closedIcon ? FolderDot : FolderOpenDot) : closedIcon ? Folder : FolderOpen;
-  const showUnread = custom && collapsed && unread > 0;
+  const showUnread = collapsed && unread > 0;
   const toggleLabel = t(collapsed ? "mobile.agent.section.expand" : "mobile.agent.section.collapse", { name });
   return (
     <View
@@ -185,7 +185,11 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
           hitSlop={{ top: 6, bottom: 6 }}
           style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
         >
-          <Typography.Paragraph className="font-medium shrink text-muted" numberOfLines={1} style={typeScale.caption}>
+          <Typography.Paragraph
+            className={`${level === 0 && (custom || project) ? "font-semibold" : "font-medium"} shrink text-muted`}
+            numberOfLines={1}
+            style={typeScale.caption}
+          >
             {level === 0 && parentName ? (
               <Typography.Paragraph className="font-normal text-muted" style={typeScale.caption}>
                 {`${parentName} / `}

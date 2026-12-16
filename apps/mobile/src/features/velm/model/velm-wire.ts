@@ -73,3 +73,14 @@ export function searchVelmBoards(boards: readonly VelmBoard[], search: string): 
     (board) => board.title.toLowerCase().includes(wanted) || (board.space ?? "").toLowerCase().includes(wanted),
   );
 }
+
+/** The host sends no Velm events, so the list asks again at this interval while the screen is open. */
+const REFRESH_MS = 15_000;
+/** After errors the wait doubles each time, up to this limit. */
+const REFRESH_MAX_MS = 120_000;
+
+/** When to ask for the board list again. `false`: not at all (the screen is not visible). */
+export function velmRefreshDelay(visible: boolean, failures: number): number | false {
+  if (!visible) return false;
+  return Math.min(REFRESH_MAX_MS, REFRESH_MS * 2 ** Math.max(0, Math.min(failures, 8)));
+}
