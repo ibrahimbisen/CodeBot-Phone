@@ -83,9 +83,9 @@ export function withProjectFolders(
   return { ...layout, sections: [...sections, ...serverSections], order, agentAssignments };
 }
 
-/** The desktop sidebar shows a thread that is not closed when it is running or when the user did not start it. */
+/** The desktop sidebar shows a thread under its agent only while the agent works in it (commit 5e12b87b7). */
 export function sidebarThreads(tasks: readonly AgentTask[]): AgentTask[] {
   return tasks
-    .filter((task) => task.state !== "closed" && (task.origin !== "user" || task.state === "running"))
+    .filter((task) => task.state === "running")
     .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
 }

@@ -10,3 +10,8 @@
   that you deleted or archived on another device leaves the list. Projects are read again every 20 seconds and when an
   agent changes. An agent that you archive on the desktop is saved only on that computer, so the phone cannot hide it
   yet.
+
+### Changed
+
+- Under an agent, the list now shows only the threads and subagents that run right now, like the desktop sidebar. A
+  row goes away when its turn ends. Finished threads stay in the thread tabs inside the chat of the agent.

@@ -50,14 +50,15 @@ describe("project folders like the desktop sidebar", () => {
 });
 
 describe("threads under an agent like the desktop sidebar", () => {
-  it("shows open threads the user did not start, and running user threads, newest first", () => {
+  it("shows only running threads, newest first", () => {
     const threads = sidebarThreads([
       task("old-agent", "idle", "agent", "2026-12-01T00:00:00Z"),
       task("user-idle", "idle", "user", "2026-12-03T00:00:00Z"),
       task("user-running", "running", "user", "2026-12-02T00:00:00Z"),
+      task("agent-running", "running", "agent", "2026-12-05T00:00:00Z"),
       task("closed", "closed", "agent", "2026-12-04T00:00:00Z"),
     ]);
-    expect(threads.map((entry) => entry.id)).toEqual(["user-running", "old-agent"]);
+    expect(threads.map((entry) => entry.id)).toEqual(["agent-running", "user-running"]);
   });
 });
 
