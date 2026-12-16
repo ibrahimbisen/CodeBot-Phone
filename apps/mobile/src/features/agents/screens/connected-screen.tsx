@@ -369,6 +369,8 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const activeAgents = useMobileWorkspaceSelector((current) => current.activeAgents);
   const activeServer = useMobileWorkspaceSelector((current) => current.activeServer);
   const hiddenAgents = useMobileWorkspaceSelector((current) => current.hiddenAgents);
+  const archivedAgents = useMobileWorkspaceSelector((current) => current.archivedAgents);
+  const [archivedOpen, setArchivedOpen] = useState(false);
   const unhideAgent = useMobileWorkspaceSelector((current) => current.unhideAgent);
   const canUnhideAgent = useMobileWorkspaceSelector((current) => current.canUnhideAgent);
   const [hiddenOpen, setHiddenOpen] = useState(false);
@@ -1074,22 +1076,39 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                     </View>
                   }
                   ListFooterComponent={
-                    hiddenAgents.length > 0 && items.length > 0 ? (
+                    hiddenAgents.length > 0 || archivedAgents.length > 0 ? (
                       <>
-                        <AgentHiddenGroupRow
-                          count={hiddenAgents.length}
-                          open={hiddenOpen}
-                          onPress={() => setHiddenOpen((value) => !value)}
-                        />
-                        {hiddenOpen ? (
-                          <AgentHiddenGroupBody
-                            agents={hiddenAgents}
-                            canShow={canUnhideAgent}
-                            onShow={(agent) => {
-                              unhideAgent(agent.id);
-                              void haptics.notification();
-                            }}
-                          />
+                        {hiddenAgents.length > 0 ? (
+                          <>
+                            <AgentHiddenGroupRow
+                              count={hiddenAgents.length}
+                              open={hiddenOpen}
+                              onPress={() => setHiddenOpen((value) => !value)}
+                            />
+                            {hiddenOpen ? (
+                              <AgentHiddenGroupBody
+                                agents={hiddenAgents}
+                                canShow={canUnhideAgent}
+                                onShow={(agent) => {
+                                  unhideAgent(agent.id);
+                                  void haptics.notification();
+                                }}
+                              />
+                            ) : null}
+                          </>
+                        ) : null}
+                        {archivedAgents.length > 0 ? (
+                          <>
+                            <AgentHiddenGroupRow
+                              archived
+                              count={archivedAgents.length}
+                              open={archivedOpen}
+                              onPress={() => setArchivedOpen((value) => !value)}
+                            />
+                            {archivedOpen ? (
+                              <AgentHiddenGroupBody agents={archivedAgents} canShow={() => false} onShow={() => {}} />
+                            ) : null}
+                          </>
                         ) : null}
                       </>
                     ) : undefined

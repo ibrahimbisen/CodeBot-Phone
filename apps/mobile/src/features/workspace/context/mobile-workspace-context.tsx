@@ -2705,6 +2705,16 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     () => agents.filter((agent) => agent.serverId === activeServer.id && hiddenAgentIds.includes(agent.id)),
     [agents, activeServer.id, hiddenAgentIds],
   );
+  const archivedAgents = useMemo(
+    () =>
+      agents.filter(
+        (agent) =>
+          agent.serverId === activeServer.id &&
+          archivedAgentIds.includes(agent.id) &&
+          !hiddenAgentIds.includes(agent.id),
+      ),
+    [agents, activeServer.id, hiddenAgentIds, archivedAgentIds],
+  );
   const state = useMemo<MobileWorkspaceState>(() => {
     const serverChecks = (
       capabilities: ServerCapabilities,
@@ -2866,6 +2876,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       activeServer,
       activeAgents,
       hiddenAgents,
+      archivedAgents,
       pinnedAgentIds,
       pinnedChannelIds,
       pinnedWorkflowIds,
@@ -2901,6 +2912,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     activeServer,
     activeAgents,
     hiddenAgents,
+    archivedAgents,
     pinnedAgentIds,
     pinnedChannelIds,
     pinnedWorkflowIds,

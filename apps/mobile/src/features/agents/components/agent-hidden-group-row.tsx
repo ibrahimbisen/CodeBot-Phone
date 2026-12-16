@@ -19,10 +19,13 @@ export function AgentHiddenGroupRow({
   count,
   open,
   onPress,
+  archived = false,
 }: {
   count: number;
   open: boolean;
   onPress: () => void;
+  /** The row of the archived agents ("Archived (n)") instead of the hidden ones. */
+  archived?: boolean;
 }) {
   const { t } = useText();
   const [muted] = useThemeColor(["muted"]);
@@ -31,12 +34,15 @@ export function AgentHiddenGroupRow({
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
-      accessibilityLabel={t("mobile.agent.hidden.group.label", { count })}
+      accessibilityLabel={t(
+        archived ? "mobile.agent.archived.group.label" : "mobile.agent.hidden.group.label",
+        { count },
+      )}
       onPress={onPress}
       className="flex-row items-center gap-1.5 px-5 pt-5 pb-1.5"
     >
       <Typography.Paragraph className="font-medium text-muted" style={typeScale.caption}>
-        {t("mobile.agent.hidden.group.title")}
+        {t(archived ? "mobile.agent.archived.group.title" : "mobile.agent.hidden.group.title")}
       </Typography.Paragraph>
       <Typography.Paragraph className="text-muted" style={typeScale.caption}>
         {t("mobile.agent.hidden.group.count", { count })}
@@ -47,7 +53,7 @@ export function AgentHiddenGroupRow({
   );
 }
 
-/** The hidden agents under the "Hidden (n)" row. A tap opens the chat. "Show" brings the agent back to the list. */
+/** The hidden (or archived, with `canShow` false) agents under their row. A tap opens the chat. "Show" brings the agent back to the list. */
 export function AgentHiddenGroupBody({
   agents,
   canShow,

@@ -393,6 +393,8 @@ export interface MobileWorkspaceContextValue {
   activeServer: MobileServer;
   activeAgents: MobileAgent[];
   hiddenAgents: MobileAgent[];
+  /** The agents that this person archived on the computer (not the hidden ones): the list shows them under "Archived". */
+  archivedAgents: MobileAgent[];
   pinnedAgentIds: string[];
   pinnedChannelIds: string[];
   hiddenChannelIds: string[];
@@ -1011,6 +1013,7 @@ type MobileWorkspaceStateKey =
   | "activeServer"
   | "activeAgents"
   | "hiddenAgents"
+  | "archivedAgents"
   | "pinnedAgentIds"
   | "pinnedChannelIds"
   | "pinnedWorkflowIds"
