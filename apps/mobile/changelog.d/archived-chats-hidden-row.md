@@ -7,4 +7,4 @@
 
 ### Added
 
-- The agent list ends with a "Hidden (n)" row, like the desktop sidebar. Tap it to see the agents that you hid.
+- The agent list ends with a "Hidden (n)" row, like the desktop sidebar. Tap it to show the agents that you hid under the row.
