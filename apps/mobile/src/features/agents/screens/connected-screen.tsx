@@ -51,7 +51,7 @@ import {
 } from "@/features/agents/components/home-backdrop-card";
 import { PinnedAgentsGrid } from "@/features/agents/components/pinned-agents-grid";
 import { SidebarSectionHeader } from "@/features/agents/components/sidebar-section-header";
-import { useAgentChildItems, useSidebarProjects } from "@/features/agents/components/use-agent-child-items";
+import { useAgentChildItems, useSidebarPlacements, useSidebarProjects } from "@/features/agents/components/use-agent-child-items";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { ChannelListRow } from "@/features/channels/components/channel-list";
 import { useChannels } from "@/features/channels/components/use-channels";
@@ -460,9 +460,10 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const heldItems = useRef<MobileSidebarItem[] | null>(null);
   const activeAgentIds = useMemo(() => activeAgents.map((agent) => agent.id), [activeAgents]);
   const projects = useSidebarProjects(activeServer.id, activeServerOnline);
+  const projectPlacements = useSidebarPlacements(activeServer.id, activeServerOnline);
   const listLayout = useMemo(
-    () => withProjectFolders(sidebar?.layout ?? null, projects, activeAgentIds),
-    [sidebar?.layout, projects, activeAgentIds],
+    () => withProjectFolders(sidebar?.layout ?? null, projects, activeAgentIds, projectPlacements),
+    [sidebar?.layout, projects, activeAgentIds, projectPlacements],
   );
   const agentChildren = useAgentChildItems(activeServer.id, activeAgentIds, activeServerOnline);
   const items = useMemo(() => {

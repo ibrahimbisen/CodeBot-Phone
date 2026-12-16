@@ -60,3 +60,26 @@ describe("threads under an agent like the desktop sidebar", () => {
     expect(threads.map((entry) => entry.id)).toEqual(["user-running", "old-agent"]);
   });
 });
+
+describe("nested projects from the places that the host keeps for each person", () => {
+  const projects = [
+    { id: "p1", name: "Site", agentIds: ["a"] },
+    { id: "p2", name: "Docs", agentIds: ["b"] },
+  ];
+
+  it("puts a project in another project and a folder in a project", () => {
+    const merged = withProjectFolders(layout, projects, ["a", "b", "c"], {
+      p2: { parentId: "project:p1", beforeSectionId: null },
+      "folder:work": { parentId: "project:p2", beforeSectionId: null },
+    });
+    expect(merged?.sections.find((section) => section.id === "project:p2")?.parentId).toBe("project:p1");
+    expect(merged?.sections.find((section) => section.id === "project:p1")?.parentId).toBeUndefined();
+    expect(merged?.sections.find((section) => section.id === "work")?.parentId).toBe("project:p2");
+    expect(merged?.order).toEqual(["people", "project:p1", "unassigned", "project:p2", "work"]);
+  });
+
+  it("ignores a place whose parent is gone", () => {
+    const merged = withProjectFolders(layout, projects, ["a"], { p1: { parentId: "project:gone", beforeSectionId: null } });
+    expect(merged?.sections.find((section) => section.id === "project:p1")?.parentId).toBeUndefined();
+  });
+});

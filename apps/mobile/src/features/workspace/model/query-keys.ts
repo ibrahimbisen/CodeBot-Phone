@@ -239,6 +239,7 @@ export const queryKeys = {
   ],
   serverTasks: (scope: QueryScope, serverId: string) => ["server-tasks", ...scope, serverId],
   sidebarProjects: (scope: QueryScope, serverId: string) => ["sidebar-projects", ...scope, serverId],
+  sidebarPlacements: (scope: QueryScope, serverId: string) => ["sidebar-placements", ...scope, serverId],
   agentTasks: (scope: QueryScope, serverId: string, agentId: string) => [
     ...queryKeys.serverTasks(scope, serverId),
     "agent",

@@ -1,4 +1,4 @@
-import type { AgentTasksSnapshot, ConversationMessage } from "@codebot/contracts/ipc";
+import type { AgentTasksSnapshot, ConversationMessage, SidebarPlacements } from "@codebot/contracts/ipc";
 import { type QueryObserverResult, useQueries, useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -13,6 +13,7 @@ import type { SidebarProject } from "@/features/workspace/model/workspace-types"
 
 const NO_CHILDREN: readonly MobileAgentChildItem[] = [];
 const NO_PROJECTS: readonly SidebarProject[] = [];
+const NO_PLACEMENTS: SidebarPlacements = {};
 /** The phone does not handle the `projects-changed` event yet, so it reads the projects again now and then. */
 const PROJECTS_REFRESH_MS = 60_000;
 const TASKS_STALE_MS = 60_000;
@@ -113,4 +114,23 @@ export function useSidebarProjects(serverId: string, online: boolean): readonly 
     retry: false,
   }).data;
   return enabled && projects ? projects : NO_PROJECTS;
+}
+
+/**
+ * Where this person put the projects on the desktop (a project in a folder or in another project). The host keeps it
+ * for each person, so the phone shows the same nesting. Without it, the projects stay at the top.
+ */
+export function useSidebarPlacements(serverId: string, online: boolean): SidebarPlacements {
+  const queryScope = useQueryScope();
+  const workspace = useMobileWorkspaceReader();
+  const enabled = useMobileWorkspaceSelector((current) => online && current.canUseProjects(serverId));
+  const placements = useQuery({
+    queryKey: queryKeys.sidebarPlacements(queryScope, serverId),
+    queryFn: () => workspace().loadSidebarPlacements(serverId),
+    enabled,
+    staleTime: PROJECTS_REFRESH_MS / 2,
+    refetchInterval: PROJECTS_REFRESH_MS,
+    retry: false,
+  }).data;
+  return enabled && placements ? placements : NO_PLACEMENTS;
 }

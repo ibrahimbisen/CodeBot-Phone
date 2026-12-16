@@ -37,7 +37,9 @@ import {
   MCP_SERVERS_CAPABILITY,
   type RoutineCalendarOwner,
   type RoutineFields,
+  isSidebarPlacementsSnapshot,
   type SetAgentHiddenInput,
+  type SidebarPlacements,
   STORAGE_CAPABILITY,
   type TeamRole,
   withFastServiceTiers,
@@ -196,6 +198,10 @@ import {
   SIDE_QUESTION_CAPABILITY,
   SIDE_QUESTION_ROUTES,
 } from "@codebot/contracts/team-protocol/side-question-v1";
+import {
+  SIDEBAR_PLACEMENTS_CAPABILITY,
+  SIDEBAR_PLACEMENTS_ROUTES,
+} from "@codebot/contracts/team-protocol/sidebar-placements-v1";
 import { SIGN_IN_RELAY_CAPABILITY } from "@codebot/contracts/team-protocol/sign-in-relay-v1";
 import { SKILL_LEARNING_CAPABILITY } from "@codebot/contracts/team-protocol/skill-learning-v1";
 import { SKILLS_ADMIN_CAPABILITY } from "@codebot/contracts/team-protocol/skills-admin-v1";
@@ -539,6 +545,7 @@ type HostRequestActions = Pick<
   | "loadBackgroundProcesses"
   | "stopBackgroundProcess"
   | "loadSidebarProjects"
+  | "loadSidebarPlacements"
   | "loadAgentSpeed"
   | "updateAgentSpeed"
   | "loadAgentInstructions"
@@ -754,6 +761,12 @@ function decodeSidebarProjects(value: unknown): SidebarProject[] {
     if (item.archivedAt !== null && item.archivedAt !== undefined) return [];
     return [{ id: item.id, name: item.name, agentIds: item.agentIds.filter(isString) }];
   });
+}
+
+/** The places of the projects, nested as the person put them: `{ project id or folder:<section id>: place }`. */
+function decodeSidebarPlacements(value: unknown): SidebarPlacements {
+  if (!isSidebarPlacementsSnapshot(value)) throw new Error("Invalid sidebar places response.");
+  return value.placements;
 }
 
 export function createHostRequestChecks(capabilities: ServerCapabilities): HostRequestChecks {
@@ -1656,6 +1669,10 @@ export function createHostRequestActions({
     loadSidebarProjects: async (serverId) => {
       if (!has(serverId, PROJECTS_V1_CAPABILITY)) return [];
       return request("POST", PROJECTS_V1_ROUTES.list, decodeSidebarProjects, {}, serverId);
+    },
+    loadSidebarPlacements: async (serverId) => {
+      if (!has(serverId, SIDEBAR_PLACEMENTS_CAPABILITY)) return {};
+      return request("POST", SIDEBAR_PLACEMENTS_ROUTES.read, decodeSidebarPlacements, {}, serverId);
     },
     loadBackgroundProcesses: async (serverId) => {
       requireCapability(capabilities, serverId, BACKGROUND_PROCESSES_CAPABILITY, "mobile.agent.host.unsupported");

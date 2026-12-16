@@ -163,6 +163,7 @@ import type {
   SidebarLayoutAction,
   SidebarLayoutSnapshot,
   SidebarPin,
+  SidebarPlacements,
   SignInRelayStatus,
   StartWhatsAppLinkInput,
   StorageDisk,
@@ -711,6 +712,8 @@ export interface MobileWorkspaceContextValue {
   loadBackgroundProcesses: (serverId: string) => Promise<BackgroundProcess[] | null>;
   /** The projects that are not archived, for the project folders of the agent list (`projects-v1`). */
   loadSidebarProjects: (serverId: string) => Promise<SidebarProject[]>;
+  /** Where this person put the projects in the agent list (nesting), kept on the host (`sidebar-placements-v1`). */
+  loadSidebarPlacements: (serverId: string) => Promise<SidebarPlacements>;
   stopBackgroundProcess: (id: string, serverId: string) => Promise<void>;
   loadAgentSpeed: (agentId: string, serverId: string) => Promise<AgentSpeedSettings | null>;
   updateAgentSpeed: (input: UpdateAgentSpeedInput, serverId: string) => Promise<AgentSpeedSettings>;
