@@ -27,7 +27,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { AgentSubagentsChildRow, AgentThreadChildRow } from "@/features/agents/components/agent-child-rows";
 import { CROWD_TOP } from "@/features/agents/components/agent-crowd";
-import { AgentHiddenGroupRow } from "@/features/agents/components/agent-hidden-group-row";
+import { AgentHiddenGroupBody, AgentHiddenGroupRow } from "@/features/agents/components/agent-hidden-group-row";
 import {
   type AgentListRevealState,
   AgentListRowReveal,
@@ -369,6 +369,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const activeAgents = useMobileWorkspaceSelector((current) => current.activeAgents);
   const activeServer = useMobileWorkspaceSelector((current) => current.activeServer);
   const hiddenAgents = useMobileWorkspaceSelector((current) => current.hiddenAgents);
+  const unhideAgent = useMobileWorkspaceSelector((current) => current.unhideAgent);
+  const canUnhideAgent = useMobileWorkspaceSelector((current) => current.canUnhideAgent);
+  const [hiddenOpen, setHiddenOpen] = useState(false);
   const markAllRead = useMobileWorkspaceSelector((current) => current.markAllRead);
   const pinnedAgentIds = useMobileWorkspaceSelector((current) => current.pinnedAgentIds);
   const pinnedChannelIds = useMobileWorkspaceSelector((current) => current.pinnedChannelIds);
@@ -1072,7 +1075,23 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                   }
                   ListFooterComponent={
                     hiddenAgents.length > 0 && items.length > 0 ? (
-                      <AgentHiddenGroupRow count={hiddenAgents.length} onPress={() => router.push("/hidden-chats")} />
+                      <>
+                        <AgentHiddenGroupRow
+                          count={hiddenAgents.length}
+                          open={hiddenOpen}
+                          onPress={() => setHiddenOpen((value) => !value)}
+                        />
+                        {hiddenOpen ? (
+                          <AgentHiddenGroupBody
+                            agents={hiddenAgents}
+                            canShow={canUnhideAgent}
+                            onShow={(agent) => {
+                              unhideAgent(agent.id);
+                              void haptics.notification();
+                            }}
+                          />
+                        ) : null}
+                      </>
                     ) : undefined
                   }
                   ListEmptyComponent={
