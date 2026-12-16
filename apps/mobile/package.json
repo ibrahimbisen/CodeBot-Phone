@@ -1,7 +1,7 @@
 {
   "name": "@codebot/mobile",
   "main": "expo-router/entry",
-  "version": "1.4.16",
+  "version": "1.4.17",
   "expo": {
     "install": {
       "exclude": [

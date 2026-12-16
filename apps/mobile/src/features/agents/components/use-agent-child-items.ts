@@ -9,13 +9,17 @@ import {
 } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { type MobileAgentChildItem, sidebarThreads } from "@/features/workspace/model/sidebar-layout";
+import { agentBadgeCount } from "@/features/workspace/model/subagent-counts";
 import type { SidebarProject } from "@/features/workspace/model/workspace-types";
 
 const NO_CHILDREN: readonly MobileAgentChildItem[] = [];
 const NO_PROJECTS: readonly SidebarProject[] = [];
 const NO_PLACEMENTS: SidebarPlacements = {};
-/** The phone does not handle the `projects-changed` event yet, so it reads the projects again now and then. */
-const PROJECTS_REFRESH_MS = 60_000;
+/**
+ * The phone does not receive the `projects-changed` event yet, so it reads the projects again now and then, when an
+ * agent or the layout changes, and when the app comes to the front.
+ */
+const PROJECTS_REFRESH_MS = 20_000;
 const TASKS_STALE_MS = 60_000;
 
 interface RunningSubagents {
@@ -50,7 +54,8 @@ export function useAgentChildItems(
   serverId: string,
   agentIds: readonly string[],
   online: boolean,
-): (agentId: string) => readonly MobileAgentChildItem[] {
+  expanded: ReadonlySet<string>,
+): { children: (agentId: string) => readonly MobileAgentChildItem[]; badges: ReadonlyMap<string, number> } {
   const queryScope = useQueryScope();
   const workspace = useMobileWorkspaceReader();
   const tasksEnabled = useMobileWorkspaceSelector((current) => online && current.canUseTasks(serverId));
@@ -76,6 +81,11 @@ export function useAgentChildItems(
     [online, agentIds, conversationStore],
   );
   const subagentsKey = useSyncExternalStore(liveState.subscribe, readSubagents);
+  const readReported = useCallback(
+    () => (online ? JSON.stringify(liveState.get().subagentCountsByServer[serverId] ?? {}) : "{}"),
+    [online, liveState, serverId],
+  );
+  const reportedKey = useSyncExternalStore(liveState.subscribe, readReported);
   return useMemo(() => {
     const children = new Map<string, MobileAgentChildItem[]>();
     const add = (agentId: string, item: MobileAgentChildItem) => {
@@ -83,18 +93,37 @@ export function useAgentChildItems(
       list.push(item);
       children.set(agentId, list);
     };
+    const reported: Record<string, number | null> = JSON.parse(reportedKey);
     const groups: RunningSubagents[] = JSON.parse(subagentsKey);
-    for (const group of groups)
+    const loaded = new Map<string, number>();
+    for (const group of groups) {
+      loaded.set(group.agentId, (loaded.get(group.agentId) ?? 0) + group.running);
       add(group.agentId, { kind: "subagents", id: `${group.agentId}:${group.messageId}`, ...group });
+    }
+    const runningThreads = new Map<string, number>();
     if (tasksEnabled)
       snapshots.forEach((snapshot, index) => {
         const agentId = agentIds[index];
         if (!snapshot || snapshot.agentId !== agentId) return;
+        const running = snapshot.tasks.filter((task) => task.origin === "user" && task.state === "running").length;
+        if (running > 0) runningThreads.set(agentId, running);
         for (const task of sidebarThreads(snapshot.tasks))
           add(agentId, { kind: "thread", id: `${agentId}:${task.id}`, agentId, task });
       });
-    return (agentId: string) => children.get(agentId) ?? NO_CHILDREN;
-  }, [agentIds, snapshots, subagentsKey, tasksEnabled]);
+    const badges = new Map<string, number>();
+    for (const agentId of agentIds) {
+      const count = agentBadgeCount(reported[agentId], loaded.get(agentId) ?? 0, runningThreads.get(agentId) ?? 0);
+      if (count !== undefined) badges.set(agentId, count);
+      // The host counts subagents of chats this phone has not opened. One row stands for them and opens the chat.
+      const rest = (reported[agentId] ?? 0) - (loaded.get(agentId) ?? 0);
+      if (rest > 0)
+        add(agentId, { kind: "subagents", id: `${agentId}:rest`, agentId, messageId: "", running: rest, title: "" });
+    }
+    return {
+      children: (agentId: string) => (expanded.has(agentId) ? (children.get(agentId) ?? NO_CHILDREN) : NO_CHILDREN),
+      badges,
+    };
+  }, [agentIds, snapshots, subagentsKey, reportedKey, tasksEnabled, expanded]);
 }
 
 /**

@@ -1,0 +1,12 @@
+### Added
+
+- An agent row shows a small blue badge with a bot icon and a number when the agent has running subagents or running
+  threads, like the desktop sidebar. Tap the badge to show or hide the list under the agent. The number is right for
+  all agents, also for chats you did not open on the phone, and it changes at once.
+
+### Fixed
+
+- The agent list reads again when the app comes to the front and when you pull down, so an agent, project or thread
+  that you deleted or archived on another device leaves the list. Projects are read again every 20 seconds and when an
+  agent changes. An agent that you archive on the desktop is saved only on that computer, so the phone cannot hide it
+  yet.

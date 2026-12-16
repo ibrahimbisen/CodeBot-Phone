@@ -59,7 +59,9 @@ export function AgentSubagentsChildRow({
         style={({ pressed }) => ({ opacity: pressed ? 0.58 : 1 })}
         onPress={() => {
           void haptics.selection();
-          router.push({ pathname: "/subagent", params: { agentId, serverId, messageId } });
+          // Without a message, the subagents run in a chat this phone has not opened: open the chat of the agent.
+          if (!messageId) router.push({ pathname: "/chat/[agentId]", params: { agentId, serverId } });
+          else router.push({ pathname: "/subagent", params: { agentId, serverId, messageId } });
         }}
       >
         <View className="min-w-0 flex-1 gap-0.5">

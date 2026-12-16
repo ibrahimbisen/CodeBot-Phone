@@ -6,6 +6,7 @@ import { View } from "react-native";
 import { useAgentChatPreview } from "@/features/agents/components/agent-chat-preview";
 import { AgentAndroidMenu, AgentContextMenuLink } from "@/features/agents/components/agent-context-menu";
 import { AgentPinSwipeRow } from "@/features/agents/components/agent-pin-swipe-row";
+import { AgentRunningBadge } from "@/features/agents/components/agent-running-badge";
 import { AgentUnreadBadge } from "@/features/agents/components/agent-unread-badge";
 import { AgentWaitBadge, AgentWaitChip, agentListStateLabel } from "@/features/agents/components/agent-wait-badge";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
@@ -119,7 +120,12 @@ export const AgentListRow = memo(function AgentListRow({ agent, leftInset = 20, 
             <ChatRowHeading
               name={agent.name}
               title={agent.title.trim()}
-              trailing={waitReason ? <AgentWaitChip reason={waitReason} /> : <ChatRowTime label={agent.updatedLabel} />}
+              trailing={
+                <View className="flex-row items-center gap-2">
+                  <AgentRunningBadge agentId={agent.id} />
+                  {waitReason ? <AgentWaitChip reason={waitReason} /> : <ChatRowTime label={agent.updatedLabel} />}
+                </View>
+              }
             />
             <Typography.Paragraph
               className="text-text-secondary"

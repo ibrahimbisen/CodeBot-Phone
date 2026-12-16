@@ -9,6 +9,8 @@ import type { TurnStepLines } from "./turn-step-lines";
 
 export interface LiveWorkspaceState {
   activityByServer: Record<string, MobileAgentActivities>;
+  /** Per agent with a subagent turn: the running subagents the host reports, or `null` when it reports no count. */
+  subagentCountsByServer: Record<string, Record<string, number | null>>;
   contextByServer: Record<string, MobileContextStates>;
   threadWaitsByServer: Record<string, readonly MobileThreadWait[]>;
   turnLinesByServer: Record<string, TurnStepLines>;
@@ -25,6 +27,7 @@ export interface LiveWorkspaceState {
 export class LiveWorkspaceStore {
   #state: LiveWorkspaceState = {
     activityByServer: {},
+    subagentCountsByServer: {},
     contextByServer: {},
     threadWaitsByServer: {},
     turnLinesByServer: {},

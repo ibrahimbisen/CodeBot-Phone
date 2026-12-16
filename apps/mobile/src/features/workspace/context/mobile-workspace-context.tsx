@@ -230,6 +230,7 @@ import { useServerOrder } from "@/features/workspace/context/use-server-order";
 import { createWorkflowActions } from "@/features/workspace/context/workflow-actions";
 import { WorkspaceContexts } from "@/features/workspace/context/workspace-store";
 import { reduceAgentActivity } from "@/features/workspace/model/agent-activity";
+import { sameSubagentCounts, subagentCountsOf } from "@/features/workspace/model/subagent-counts";
 import {
   agentAvatarDataUrl,
   deleteServerAvatars,
@@ -1752,6 +1753,12 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           const next = reduceAgentActivity(previous, chatEvent);
           return next === previous ? current : { ...current, [serverId]: next };
         });
+      }
+      if (event.type === "runtime-snapshot") {
+        const counts = subagentCountsOf(event.snapshot.subagentTurns);
+        liveState.update("subagentCountsByServer", (current) =>
+          sameSubagentCounts(current[serverId], counts) ? current : { ...current, [serverId]: counts },
+        );
       }
       liveState.update("contextByServer", (current) => {
         const previous = current[serverId] ?? NO_CONTEXT_STATES;

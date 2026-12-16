@@ -10,6 +10,10 @@ import Layers3 from "lucide-react-native/icons/layers";
 import MessagesSquare from "lucide-react-native/icons/messages-square";
 import PanelLeft from "lucide-react-native/icons/panel-left";
 import WifiOff from "lucide-react-native/icons/wifi-off";
+import { useQueryClient } from "@tanstack/react-query";
+import { useQueryScope } from "@/features/auth/context/mobile-session-context";
+import { queryKeys } from "@/features/workspace/model/query-keys";
+import { useAppActive } from "@/shared/lib/use-app-active";
 import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type FlatList, Pressable, StyleSheet, View, type ViewInstance, type ViewStyle } from "react-native";
 import Animated, {
@@ -24,6 +28,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
+import { type AgentRunningState, AgentRunningContext } from "@/features/agents/components/agent-running-badge";
 import { AgentSubagentsChildRow, AgentThreadChildRow } from "@/features/agents/components/agent-child-rows";
 import { CROWD_TOP } from "@/features/agents/components/agent-crowd";
 import {
@@ -465,7 +470,50 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     () => withProjectFolders(sidebar?.layout ?? null, projects, activeAgentIds, projectPlacements),
     [sidebar?.layout, projects, activeAgentIds, projectPlacements],
   );
-  const agentChildren = useAgentChildItems(activeServer.id, activeAgentIds, activeServerOnline);
+  const queryClient = useQueryClient();
+  const queryScope = useQueryScope();
+  const [refreshing, setRefreshing] = useState(false);
+  // Deleted or archived agents, threads and projects leave the list at once through the events of the host. This reads
+  // the lists again when the app comes to the front and on pull-to-refresh, in case an event was missed.
+  const refreshLists = useCallback(async () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.sidebarProjects(queryScope, activeServer.id) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.sidebarPlacements(queryScope, activeServer.id) });
+    for (const agentId of activeAgentIds)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.agentTasks(queryScope, activeServer.id, agentId) });
+    await workspace()
+      .refreshServer(activeServer.id)
+      .catch(() => undefined);
+  }, [queryClient, queryScope, activeServer.id, activeAgentIds, workspace]);
+  const pullToRefresh = useCallback(() => {
+    setRefreshing(true);
+    void refreshLists().finally(() => setRefreshing(false));
+  }, [refreshLists]);
+  const appActive = useAppActive();
+  const wasActive = useRef(appActive);
+  useEffect(() => {
+    if (appActive && !wasActive.current) void refreshLists();
+    wasActive.current = appActive;
+  }, [appActive, refreshLists]);
+  const [expandedAgentIds, setExpandedAgentIds] = useState<ReadonlySet<string>>(() => new Set());
+  const { children: agentChildren, badges: runningBadges } = useAgentChildItems(
+    activeServer.id,
+    activeAgentIds,
+    activeServerOnline,
+    expandedAgentIds,
+  );
+  const runningState = useMemo<AgentRunningState>(
+    () => ({
+      counts: runningBadges,
+      expanded: expandedAgentIds,
+      toggle: (agentId) =>
+        setExpandedAgentIds((current) => {
+          const next = new Set(current);
+          if (!next.delete(agentId)) next.add(agentId);
+          return next;
+        }),
+    }),
+    [runningBadges, expandedAgentIds],
+  );
   const items = useMemo(() => {
     if (dragging && chatOrder !== "manual" && heldItems.current) return heldItems.current;
     const layout = listLayout;
@@ -915,8 +963,11 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
             />
           ) : listReady ? (
             <ChatDragProvider screen={dragScreen}>
+              <AgentRunningContext.Provider value={runningState}>
               <Animated.FlatList
                 key={activeServer.id}
+                refreshing={refreshing}
+                onRefresh={pullToRefresh}
                 ref={listRef}
                 scrollEnabled={!dragging}
                 onLayout={(event) => {
@@ -1059,6 +1110,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                   ) : undefined
                 }
               />
+              </AgentRunningContext.Provider>
             </ChatDragProvider>
           ) : null}
         </HomeSearchList>
