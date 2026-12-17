@@ -158,7 +158,7 @@ export function usePushNotifications({
     if (preference.enabled && preference.permission === null) return;
     const deliverable = preference.enabled && preference.permission === "granted";
     if (deliverable && !token) return;
-    const activitySound = !isAndroid && liveActivities.enabled && preference.playSound;
+    const activitySound = !isAndroid && liveActivities.mode === "agent" && preference.playSound;
     const now = Date.now();
     for (const server of servers) {
       if (server.state !== "online") {

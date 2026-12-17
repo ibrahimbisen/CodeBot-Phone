@@ -23,6 +23,7 @@ import {
   liveActivityView,
 } from "@codebot/team-client/live-activity-props";
 import { encodeLiveActivityBytes } from "@codebot/team-client/live-activity-seal";
+import { type LiveActivitySummaryServer, liveActivitySummaryProps } from "@codebot/team-client/live-activity-summary";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
@@ -70,7 +71,7 @@ const MAX_TIMER_MS = 2_147_483_647;
 type BloubAgent = Pick<DynamicIslandAgentIdentity, "avatarSeed" | "avatarHue" | "avatarColor">;
 
 interface LiveActivityInput {
-  servers: readonly Pick<MobileServer, "id" | "state">[];
+  servers: readonly Pick<MobileServer, "id" | "name" | "state">[];
   activeServerId: string | null;
   agents: readonly MobileAgent[];
   liveState: LiveWorkspaceStore;
@@ -78,6 +79,8 @@ interface LiveActivityInput {
   post: (serverId: string, path: string, body: TeamProtocolV2Json) => Promise<void>;
   loadAgentAvatar: (agentId: string, avatarUrl: string, serverId: string) => Promise<string>;
   supportsPush: (serverId: string) => boolean;
+  /** The host sends the summary of the modes "Everything working" and "One server" while the app is away. */
+  supportsSummaryPush: (serverId: string) => boolean;
   sideThreadOfTurn: (serverId: string, agentId: string, turnId: string) => string | null;
 }
 
@@ -90,6 +93,7 @@ export function useLiveActivity({
   post,
   loadAgentAvatar,
   supportsPush,
+  supportsSummaryPush,
   sideThreadOfTurn,
 }: LiveActivityInput): (serverId: string, event: AgentEvent | TeamRealtimeEvent) => void {
   const live = useMemo(() => {
@@ -126,6 +130,8 @@ export function useLiveActivity({
   const [photos, setPhotos] = useState<Readonly<Record<string, string>>>({});
   const agentsRef = useRef(agents);
   agentsRef.current = agents;
+  const serversRef = useRef(servers);
+  serversRef.current = servers;
   const loadAvatarRef = useRef(loadAgentAvatar);
   loadAvatarRef.current = loadAgentAvatar;
   const loadPhotoRef = useRef<(serverId: string, agentId: string, avatarUrl: string) => void>(() => undefined);
@@ -257,6 +263,49 @@ export function useLiveActivity({
     [drawBloub],
   );
 
+  const publishSummary = useCallback(
+    (scope: "all" | "server", shownOrder: readonly string[], pickedServerId: string | null, force: boolean) => {
+      if (!live) return;
+      const summary = summaryServers(
+        scope === "server" ? shownOrder.filter((serverId) => serverId === pickedServerId) : shownOrder,
+      );
+      const props = liveActivitySummaryProps(summary, {
+        t: currentText().t,
+        scope,
+        idle: foregroundRef.current ? "end" : "idle",
+      });
+      const mode = props ? `summary:${props.title}:${props.detail}` : null;
+      const wait = lastPublish.current.at + BACKGROUND_PUBLISH_INTERVAL_MS - Date.now();
+      if (!force && !foregroundRef.current && mode === lastPublish.current.mode && wait > 0) {
+        timer.current = setTimeout(() => publishRef.current(), wait);
+        return;
+      }
+      lastPublish.current = { mode, at: Date.now() };
+      void syncFor(live.native).show(
+        props && fitLiveActivityProps(props),
+        foregroundRef.current ? undefined : staleDate.current,
+      );
+
+      function summaryServers(serverIds: readonly string[]): LiveActivitySummaryServer[] {
+        const { activityByServer, subagentCountsByServer } = liveState.get();
+        return serverIds.map((serverId) => {
+          const muted = live?.coordinator.mutedAgentIds(serverId);
+          const activities = activityByServer[serverId] ?? {};
+          const counts = subagentCountsByServer[serverId] ?? {};
+          const agents = agentsRef.current.flatMap((agent) => {
+            if (agent.serverId !== serverId || muted?.has(agent.id)) return [];
+            const phase = activities[agent.id]?.phase;
+            const reported = counts[agent.id];
+            const subagents = reported === undefined ? 0 : (reported ?? 1);
+            const working = (phase !== undefined && phase !== "waiting") || subagents > 0;
+            return working ? [{ name: agent.name, subagents }] : [];
+          });
+          return { name: serversRef.current.find((server) => server.id === serverId)?.name ?? "", agents };
+        });
+      }
+    },
+    [live, liveState, syncFor],
+  );
   const publish = useCallback(
     (force = false) => {
       if (timer.current) clearTimeout(timer.current);
@@ -273,6 +322,10 @@ export function useLiveActivity({
       const phoneSecret = secretRef.current;
       if (!phoneSecret) return;
       const shownOrder = serverOrder.current.filter((serverId) => !hiddenServers.has(serverId));
+      if (preference.mode === "everything" || preference.mode === "server") {
+        publishSummary(preference.mode === "server" ? "server" : "all", shownOrder, preference.serverId, force);
+        return;
+      }
       const presentation = live.coordinator.presentation(shownOrder);
       const { unreadAgentIds, unreadCounts } = liveState.get();
       const unread = new Set(unreadAgentIds);
@@ -344,7 +397,7 @@ export function useLiveActivity({
         return bloubFile(colored, mood);
       }
     },
-    [live, liveState, syncFor, bloubFile, drawAwayFace, keepAvatars],
+    [live, liveState, syncFor, bloubFile, drawAwayFace, keepAvatars, publishSummary],
   );
   publishRef.current = () => {
     if (!foregroundRef.current) publish();
@@ -516,20 +569,37 @@ export function useLiveActivity({
     ]);
   }, [live, request, servers, post, schedule, foreground, resumed]);
 
-  const [enabled, setEnabled] = useState(() => {
+  const [modeChoice, setModeChoice] = useState(() => {
     const preference = useLiveActivitiesPreference.getState();
-    return preference.ready && preference.enabled;
+    return preference.ready ? { mode: preference.mode, serverId: preference.serverId } : null;
   });
+  const enabled = modeChoice !== null && modeChoice.mode !== "off";
   useEffect(
     () =>
       useLiveActivitiesPreference.subscribe((state, previous) => {
-        if (state.ready !== previous.ready || state.enabled !== previous.enabled) {
-          setEnabled(state.ready && state.enabled);
-          publish();
+        if (state.ready !== previous.ready || state.mode !== previous.mode || state.serverId !== previous.serverId) {
+          setModeChoice(state.ready ? { mode: state.mode, serverId: state.serverId } : null);
+          publish(true);
         }
       }),
     [publish],
   );
+  useEffect(() => {
+    if (!live) return;
+    let shown = liveState.get();
+    return liveState.subscribe(() => {
+      const next = liveState.get();
+      if (
+        next.activityByServer === shown.activityByServer &&
+        next.subagentCountsByServer === shown.subagentCountsByServer
+      ) {
+        return;
+      }
+      shown = next;
+      const { mode } = useLiveActivitiesPreference.getState();
+      if (mode === "everything" || mode === "server") schedule();
+    });
+  }, [live, liveState, schedule]);
 
   useEffect(() => {
     let muteEnd: ReturnType<typeof setTimeout> | null = null;
@@ -579,16 +649,19 @@ export function useLiveActivity({
     publish(!foreground);
   }, [foreground, publish]);
 
+  const summaryMode = modeChoice?.mode === "everything" || modeChoice?.mode === "server";
+  const pushCandidate = modeChoice?.mode === "server" ? modeChoice.serverId : activeServerId;
   const pushServerId =
     live &&
     enabled &&
     pushToken &&
     secret &&
-    activeServerId &&
+    pushCandidate &&
     hidden &&
-    !hidden.has(activeServerId) &&
-    supportsPush(activeServerId)
-      ? activeServerId
+    !hidden.has(pushCandidate) &&
+    supportsPush(pushCandidate) &&
+    (!summaryMode || supportsSummaryPush(pushCandidate))
+      ? pushCandidate
       : null;
   pushServerRef.current = pushServerId;
   useEffect(() => {
@@ -597,9 +670,11 @@ export function useLiveActivity({
     if (saved.shown && saved.shown.failure.serverId !== pushServerId) updateDismissals({ ...saved, shown: null });
   }, [live, foreground, pushServerId, savedDismissals, updateDismissals]);
   useEffect(() => {
-    useLiveActivityHost.setState({ serverId: pushServerId, startedAt: pushServerId ? activityStartedAt : null });
+    const covers = pushServerId !== null && !summaryMode;
+    useLiveActivityHost.setState({ serverId: covers ? pushServerId : null, startedAt: covers ? activityStartedAt : null });
     return () => useLiveActivityHost.setState({ serverId: null, startedAt: null });
-  }, [pushServerId, activityStartedAt]);
+  }, [pushServerId, summaryMode, activityStartedAt]);
+  const pushServerName = servers.find((server) => server.id === pushServerId)?.name ?? "";
   const pushServerOnline = servers.some((server) => server.id === pushServerId && server.state === "online");
   useEffect(() => {
     if (!live) return;
@@ -633,6 +708,7 @@ export function useLiveActivity({
         secret: encodeLiveActivityBytes(liveActivityHostKeys(secret, pushServerId).secret),
         locale: currentLocale(),
         away: !foreground,
+        ...(summaryMode ? { summary: true, serverName: pushServerName } : {}),
         photos: serverAgents.flatMap((agent) => {
           const awayFace = awayFaceFile(agent);
           const file = agent.avatarUrl
@@ -664,6 +740,8 @@ export function useLiveActivity({
     live,
     pushServerId,
     pushServerOnline,
+    summaryMode,
+    pushServerName,
     pushToken,
     secret,
     environment,

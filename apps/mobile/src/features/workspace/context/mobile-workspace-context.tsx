@@ -293,6 +293,7 @@ import {
   showsOnline,
 } from "@/features/workspace/model/server-status";
 import { moveSidebarChat } from "@/features/workspace/model/sidebar-layout";
+import { hostSendsSummary } from "@/features/live-activity/model/live-activity-summary-host";
 import { sameSubagentCounts, subagentCountsOf } from "@/features/workspace/model/subagent-counts";
 import {
   taskThreadCheck,
@@ -513,6 +514,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const removedServers = useRef(new Set<string>());
   const readRefresh = useMemo(() => createRemoteReadRefresh(), []);
   const serverCapabilities = useRef(new Map<string, readonly string[]>());
+  const hostVersions = useRef(new Map<string, string>());
   const { serverOrder, defaultServerId, orderedServers, sortByPreference, reorderServers } = useServerOrder(
     session.apiUrl,
     session.user.id,
@@ -862,6 +864,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     (serverId: string) => hasCapability(serverCapabilities.current, serverId, LIVE_ACTIVITY_PUSH_CAPABILITY),
     [],
   );
+  const supportsLiveActivitySummary = useCallback(
+    (serverId: string) => hostSendsSummary(hostVersions.current.get(serverId)),
+    [],
+  );
   const sideThreadOfTurn = useCallback(
     (serverId: string, agentId: string, turnId: string) =>
       taskTurnThread(queryClient, queryScope, serverId, agentId, turnId),
@@ -876,6 +882,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     post: postLiveActivityAction,
     loadAgentAvatar,
     supportsPush: supportsLiveActivityPush,
+    supportsSummaryPush: supportsLiveActivitySummary,
     sideThreadOfTurn,
   });
   const supportsPushNotifications = useCallback(
@@ -1371,6 +1378,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         );
       }
       serverCapabilities.current.set(serverId, compatibility.capabilities);
+      hostVersions.current.set(serverId, compatibility.appVersion);
       channelStore.configure(serverId, compatibility.capabilities);
       void queryClient.invalidateQueries({ queryKey: [...queryKeys.serverTasks(queryScope, serverId), "task"] });
       if (compatibility.capabilities.includes(SIDEBAR_PINS_CAPABILITY))

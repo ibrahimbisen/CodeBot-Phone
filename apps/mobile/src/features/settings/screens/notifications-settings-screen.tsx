@@ -8,6 +8,8 @@ import { pushNotificationsNative } from "@/features/push-notifications/push-noti
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsPicker, SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { saveLiveActivitiesPreference, useLiveActivitiesPreference } from "@/features/settings/model/live-activities";
+import { LIVE_ACTIVITY_MODES, type LiveActivityMode } from "@/features/settings/model/live-activity-mode";
+import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
 import {
   savePushNotificationPreference,
   usePushNotificationPreference,
@@ -43,9 +45,20 @@ export function NotificationsSettingsScreen() {
     });
   }
 
-  function saveLiveActivities(enabled: boolean) {
+  const { servers } = useMobileWorkspace();
+  const modeLabels: Record<LiveActivityMode, string> = {
+    everything: t("mobile.settings.liveActivities.mode.everything"),
+    agent: t("mobile.settings.liveActivities.mode.agent"),
+    server: t("mobile.settings.liveActivities.mode.server"),
+    off: t("mobile.settings.liveActivities.mode.off"),
+  };
+  const pickedServer = servers.find((server) => server.id === liveActivities.serverId) ?? servers[0];
+
+  function saveLiveActivities(mode: LiveActivityMode, serverId: string | null) {
     setLiveActivitiesError(null);
-    void saveLiveActivitiesPreference(enabled).catch(() => setLiveActivitiesError(t("mobile.settings.saveFailed")));
+    void saveLiveActivitiesPreference({ mode, serverId }).catch(() =>
+      setLiveActivitiesError(t("mobile.settings.saveFailed")),
+    );
   }
 
   return (
@@ -104,24 +117,49 @@ export function NotificationsSettingsScreen() {
       {isAndroid ? null : (
         <SettingsSection
           title={t("mobile.settings.liveActivities.title")}
-          footer={liveActivitiesError ?? t("mobile.settings.liveActivities.footer")}
+          footer={liveActivitiesError ?? `${t("mobile.settings.liveActivities.footer")}\n\n${t("mobile.settings.liveActivities.modeFooter")}`}
         >
-          <SettingsRow>
-            <SettingsSwitch
-              value={liveActivities.enabled}
-              disabled={!liveActivities.ready || liveActivities.saving}
-              label={t("mobile.settings.liveActivities.toggle")}
-              dark={dark}
-              onValueChange={(enabled) => {
-                saveLiveActivities(enabled);
-              }}
-            />
+          <SettingsRow
+            trailing={
+              <SettingsPicker
+                value={liveActivities.mode}
+                options={LIVE_ACTIVITY_MODES.map((mode) => ({ value: mode, label: modeLabels[mode] }))}
+                enabled={liveActivities.ready && !liveActivities.saving}
+                dark={dark}
+                label={t("mobile.settings.liveActivities.mode")}
+                onChange={(mode) => {
+                  void haptics.selection();
+                  saveLiveActivities(mode, mode === "server" ? (pickedServer?.id ?? null) : liveActivities.serverId);
+                }}
+              />
+            }
+          >
+            <Typography.Paragraph>{t("mobile.settings.liveActivities.mode")}</Typography.Paragraph>
           </SettingsRow>
+          {liveActivities.mode === "server" && servers.length > 0 ? (
+            <SettingsRow
+              trailing={
+                <SettingsPicker
+                  value={pickedServer?.id ?? ""}
+                  options={servers.map((server) => ({ value: server.id, label: server.name }))}
+                  enabled={liveActivities.ready && !liveActivities.saving}
+                  dark={dark}
+                  label={t("mobile.settings.liveActivities.server")}
+                  onChange={(serverId) => {
+                    void haptics.selection();
+                    saveLiveActivities("server", serverId);
+                  }}
+                />
+              }
+            >
+              <Typography.Paragraph>{t("mobile.settings.liveActivities.server")}</Typography.Paragraph>
+            </SettingsRow>
+          ) : null}
           {liveActivitiesError ? (
             <SettingsRow
               disabled={liveActivities.saving}
               disclosure={false}
-              onPress={() => saveLiveActivities(liveActivities.enabled)}
+              onPress={() => saveLiveActivities(liveActivities.mode, liveActivities.serverId)}
             >
               <Typography.Paragraph>{t("mobile.settings.liveActivities.retry")}</Typography.Paragraph>
             </SettingsRow>
