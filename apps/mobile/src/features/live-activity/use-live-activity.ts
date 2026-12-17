@@ -27,6 +27,7 @@ import { type LiveActivitySummaryServer, liveActivitySummaryProps } from "@codeb
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { supportLog, supportLogValue } from "@/features/support/model/support-log";
 import { useLiveActivitiesPreference } from "@/features/settings/model/live-activities";
 import {
   effectiveServerNotificationSetting,
@@ -132,6 +133,14 @@ export function useLiveActivity({
   agentsRef.current = agents;
   const serversRef = useRef(servers);
   serversRef.current = servers;
+  /** The server of the mode "One server". A removed server gives the first one, like the picker in Settings. */
+  const pickedServer = useCallback(
+    (serverId: string | null): string | null =>
+      serverId && serversRef.current.some((server) => server.id === serverId)
+        ? serverId
+        : (serversRef.current[0]?.id ?? null),
+    [],
+  );
   const loadAvatarRef = useRef(loadAgentAvatar);
   loadAvatarRef.current = loadAgentAvatar;
   const loadPhotoRef = useRef<(serverId: string, agentId: string, avatarUrl: string) => void>(() => undefined);
@@ -177,9 +186,11 @@ export function useLiveActivity({
           setPushToken(token);
           setActivityStartedAt(startedAt);
         },
-        change: () => undefined,
+        change: (change) => supportLog.add("info", "app", `Live Activity ${change}`),
+        failed: (stage, error) => supportLog.add("warn", "app", `Live Activity ${stage} failed: ${supportLogValue(error)}`),
         shown: (props, startedAt) => {
           if (disposed.current) return;
+          if (props) supportLog.add("info", "app", `Live Activity shown: ${props.mode}, ${props.title}`);
           const failure = props ? shownFailures.current.get(props) : undefined;
           const pushServer = pushServerRef.current;
           const otherServerPushes = !foregroundRef.current && pushServer !== null && pushServer !== failure?.serverId;
@@ -272,7 +283,9 @@ export function useLiveActivity({
       const props = liveActivitySummaryProps(summary, {
         t: currentText().t,
         scope,
-        idle: foregroundRef.current ? "end" : "idle",
+        // Never end here: the activity must exist while the app is open, because iOS lets the app start it only in
+        // the foreground, and the host push needs its push token to update it when the app is away.
+        idle: "idle",
       });
       const mode = props ? `summary:${props.title}:${props.detail}` : null;
       const wait = lastPublish.current.at + BACKGROUND_PUBLISH_INTERVAL_MS - Date.now();
@@ -323,7 +336,12 @@ export function useLiveActivity({
       if (!phoneSecret) return;
       const shownOrder = serverOrder.current.filter((serverId) => !hiddenServers.has(serverId));
       if (preference.mode === "everything" || preference.mode === "server") {
-        publishSummary(preference.mode === "server" ? "server" : "all", shownOrder, preference.serverId, force);
+        publishSummary(
+          preference.mode === "server" ? "server" : "all",
+          shownOrder,
+          pickedServer(preference.serverId),
+          force,
+        );
         return;
       }
       const presentation = live.coordinator.presentation(shownOrder);
@@ -397,7 +415,7 @@ export function useLiveActivity({
         return bloubFile(colored, mood);
       }
     },
-    [live, liveState, syncFor, bloubFile, drawAwayFace, keepAvatars, publishSummary],
+    [live, liveState, syncFor, bloubFile, drawAwayFace, keepAvatars, publishSummary, pickedServer],
   );
   publishRef.current = () => {
     if (!foregroundRef.current) publish();
@@ -650,7 +668,7 @@ export function useLiveActivity({
   }, [foreground, publish]);
 
   const summaryMode = modeChoice?.mode === "everything" || modeChoice?.mode === "server";
-  const pushCandidate = modeChoice?.mode === "server" ? modeChoice.serverId : activeServerId;
+  const pushCandidate = modeChoice?.mode === "server" ? pickedServer(modeChoice.serverId) : activeServerId;
   const pushServerId =
     live &&
     enabled &&

@@ -18,6 +18,8 @@ export interface LiveActivitySyncEvents<Props> {
   change(change: "started" | "ended"): void;
   shown(props: Props | null, startedAt: number | null): void;
   dismissed(startedAt: number | null): void;
+  /** A start, an update or an end failed. The caller logs it. */
+  failed(stage: "start" | "update" | "end", error: unknown): void;
 }
 
 const NO_EVENTS: LiveActivitySyncEvents<unknown> = {
@@ -25,6 +27,7 @@ const NO_EVENTS: LiveActivitySyncEvents<unknown> = {
   change: () => undefined,
   shown: () => undefined,
   dismissed: () => undefined,
+  failed: () => undefined,
 };
 
 export class LiveActivitySync<Props> {
@@ -77,7 +80,12 @@ export class LiveActivitySync<Props> {
     if (props === null) {
       this.#setActivity(null);
       if (!activity) return;
-      await activity.end("immediate");
+      try {
+        await activity.end("immediate");
+      } catch (error) {
+        this.#events.failed("end", error);
+        throw error;
+      }
       this.#events.change("ended");
       return;
     }
@@ -87,12 +95,19 @@ export class LiveActivitySync<Props> {
         await activity.update(props, staleDate);
         this.#events.shown(props, activity.startedAt);
         return;
-      } catch {
+      } catch (error) {
+        this.#events.failed("update", error);
         if (this.#dropDismissed(activity)) return;
         this.#setActivity(null);
       }
     }
-    const started = this.#starter.start(props, staleDate);
+    let started: LiveActivityInstance<Props>;
+    try {
+      started = this.#starter.start(props, staleDate);
+    } catch (error) {
+      this.#events.failed("start", error);
+      throw error;
+    }
     this.#setActivity(started);
     this.#events.shown(props, started.startedAt);
     this.#events.change("started");
