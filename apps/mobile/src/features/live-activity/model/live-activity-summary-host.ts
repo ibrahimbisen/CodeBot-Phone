@@ -9,7 +9,7 @@ interface HostBuild {
   build: number;
 }
 
-export const SUMMARY_MIN_HOST: HostBuild = { major: 0, minor: 80, build: 323 };
+export const SUMMARY_MIN_HOST: HostBuild = { major: 0, minor: 80, build: 322 };
 
 export function hostSendsSummary(appVersion: string | undefined, minimum: HostBuild = SUMMARY_MIN_HOST): boolean {
   const match = /^(\d+)\.(\d+)\.(\d+)/u.exec(appVersion ?? "");
