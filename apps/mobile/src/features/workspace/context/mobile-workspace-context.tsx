@@ -73,7 +73,12 @@ import { HOST_UPDATE_CAPABILITY } from "@codebot/contracts/team-protocol/host-up
 import { HOST_VOICE_MODEL_CAPABILITY } from "@codebot/contracts/team-protocol/host-voice-model-v1";
 import { HOSTED_SITES_CAPABILITY } from "@codebot/contracts/team-protocol/hosted-sites-v1";
 import { INSTANCE_TRANSFER_CAPABILITY } from "@codebot/contracts/team-protocol/instance-transfer-v1";
-import { LIVE_ACTIVITY_PUSH_CAPABILITY } from "@codebot/contracts/team-protocol/live-activity-push-v1";
+import {
+  LIVE_ACTIVITY_PUSH_CAPABILITY,
+  LIVE_ACTIVITY_PUSH_ROUTES,
+  type LiveActivityComputerRequest,
+} from "@codebot/contracts/team-protocol/live-activity-push-v1";
+import { decodeLiveActivityComputer } from "@/features/live-activity/model/live-activity-computer";
 import { LIVE_PAGES_CAPABILITY } from "@codebot/contracts/team-protocol/live-pages-v1";
 import { LIVE_VOICE_EVENT } from "@codebot/contracts/team-protocol/live-voice-v1";
 import { LOCAL_SERVERS_CAPABILITY } from "@codebot/contracts/team-protocol/local-servers-v1";
@@ -860,6 +865,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     (serverId: string, path: string, body: TeamProtocolV2Json) => request("POST", path, ignoreResponse, body, serverId),
     [request],
   );
+  const fetchLiveActivityComputer = useCallback(
+    (serverId: string, body: LiveActivityComputerRequest) =>
+      request("POST", LIVE_ACTIVITY_PUSH_ROUTES.computer, decodeLiveActivityComputer, { ...body }, serverId),
+    [request],
+  );
   const supportsLiveActivityPush = useCallback(
     (serverId: string) => hasCapability(serverCapabilities.current, serverId, LIVE_ACTIVITY_PUSH_CAPABILITY),
     [],
@@ -884,6 +894,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     supportsPush: supportsLiveActivityPush,
     supportsSummaryPush: supportsLiveActivitySummary,
     sideThreadOfTurn,
+    fetchComputer: fetchLiveActivityComputer,
   });
   const supportsPushNotifications = useCallback(
     (serverId: string) =>

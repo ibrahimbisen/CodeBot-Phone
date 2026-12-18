@@ -2,13 +2,17 @@ import { isDynamicRecord } from "@codebot/contracts/runtime-values";
 import type { AgentLiveActivityProps } from "@codebot/team-client/live-activity-props";
 import { HStack, Image, Link, Spacer, Text, VStack, ZStack } from "@expo/ui/swift-ui";
 import {
+  activityBackgroundTint,
   background,
   buttonStyle,
   clipShape,
   font,
   foregroundStyle,
+  fixedSize,
   frame,
+  layoutPriority,
   lineLimit,
+  monospacedDigit,
   padding,
   privacySensitive,
   resizable,
@@ -91,6 +95,298 @@ function agentLiveActivityLayout(
     ) : (
       avatar(size)
     );
+  /**
+   * The summary modes with the new data: the working agents grouped by computer, each with its dev servers.
+   * (Crew-spec: ~/CodeBot-Work/live-activity-looks/crew-spec.md.) Without `computers`, an older Mac app, the other
+   * layout below draws `rows`.
+   */
+  const crew = () => {
+    const computers = props.computers ?? [];
+    const dark = environment.colorScheme !== "light";
+    const palettes = {
+      dark: {
+        primary: "#FFFFFF",
+        secondary: "#DCDCDC",
+        muted: "#979797",
+        dim: "#6A6A6A",
+        hairline: "#FFFFFF12",
+        accent: "#42A0FF",
+        running: "#31CF76",
+        starting: "#FF9412",
+        failed: "#FF6069",
+        background: "#212121",
+      },
+      light: {
+        primary: "#141414",
+        secondary: "#141414B8",
+        muted: "#141414A3",
+        dim: "#14141457",
+        hairline: "#14141414",
+        accent: "#5B52DF",
+        running: "#32A85D",
+        starting: "#C58A23",
+        failed: "#B02A2F",
+        background: "#FFFFFF",
+      },
+    };
+    const colors = dark ? palettes.dark : palettes.light;
+    const noun = (count: number, one: string, other: string) => `${count} ${count === 1 ? one : other}`;
+    const startOf = (agent: { startedAt: number }) => (agent.startedAt > 0 ? agent.startedAt : 9e15);
+    const byStart = (a: { startedAt: number; name: string }, b: { startedAt: number; name: string }) =>
+      startOf(a) - startOf(b) || a.name.localeCompare(b.name);
+    const ordered = computers
+      .map((computer) => ({ ...computer, agents: computer.agents.slice().sort(byStart) }))
+      .sort((a, b) => {
+        const first = (computer: typeof a) => (computer.agents[0] ? startOf(computer.agents[0]) : 9e15);
+        return first(a) - first(b) || a.name.localeCompare(b.name);
+      });
+    const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+    const moreComputers = props.computersMore ?? 0;
+    const agentTotal = sum(ordered.map((computer) => computer.agentCount)) + (props.computersMoreAgents ?? 0);
+    const subagentTotal = sum(ordered.map((computer) => computer.subagentCount)) + (props.computersMoreSubagents ?? 0);
+    const serverTotal = sum(ordered.map((computer) => computer.serverCount)) + (props.computersMoreServers ?? 0);
+    const symbolOf = (name: string) =>
+      /mini/i.test(name)
+        ? "macmini"
+        : /studio/i.test(name)
+          ? "macstudio"
+          : /book|laptop/i.test(name)
+            ? "laptopcomputer"
+            : "desktopcomputer";
+    const agentUrl = (computerId: string, agentId: string) =>
+      computerId && agentId
+        ? `codebot://live-activity?server=${encodeURIComponent(computerId)}&agent=${encodeURIComponent(agentId)}`
+        : props.listUrl;
+    // The folding rule of the spec: at most 3 groups (else 2 and a footer), the rows in rounds over the groups.
+    const fold = (island: boolean) => {
+      const total = ordered.length + moreComputers;
+      const groups = total > 3 ? ordered.slice(0, 2) : ordered;
+      const hidden = total > 3 ? ordered.slice(2) : [];
+      const footer =
+        total > 3
+          ? {
+              computers: hidden.length + moreComputers,
+              agents: sum(hidden.map((computer) => computer.agentCount)) + (props.computersMoreAgents ?? 0),
+              servers: sum(hidden.map((computer) => computer.serverCount)) + (props.computersMoreServers ?? 0),
+            }
+          : null;
+      const headed = groups.map((computer) => computer.name !== "" || computer.servers.length > 0 || computer.agentCount > computer.agents.length);
+      const budget = (island ? 108 : 142) - sum(headed.map((has) => (has ? 18 : 0))) - (groups.length - 1) * 6 - (footer ? 18 : 0);
+      const rowHeight = island ? 22 : 24;
+      let left = Math.max(0, Math.floor(budget / rowHeight));
+      const shown = groups.map(() => 0);
+      for (let progress = true; progress && left > 0; ) {
+        progress = false;
+        groups.forEach((computer, index) => {
+          if (left > 0 && (shown[index] ?? 0) < computer.agents.length) {
+            shown[index] = (shown[index] ?? 0) + 1;
+            left -= 1;
+            progress = true;
+          }
+        });
+      }
+      return { groups, footer, shown, total };
+    };
+    const group = (computer: (typeof ordered)[number], rows: number, total: number, island: boolean, key: string) => {
+      const c = island ? palettes.dark : colors;
+      const hiddenAgents = computer.agentCount - rows;
+      const maxServers = total <= 2 ? 3 : 2;
+      const servers = computer.servers.slice(0, maxServers);
+      const hiddenServers = computer.serverCount - servers.length;
+      const headed = computer.name !== "" || servers.length > 0 || hiddenAgents > 0;
+      return (
+        <VStack key={key} alignment="leading" spacing={0}>
+          {headed ? (
+            <HStack spacing={6} modifiers={[frame({ height: 18 })]}>
+              {computer.name !== "" ? <Image systemName={symbolOf(computer.name)} size={15} color={c.muted} /> : null}
+              {computer.name !== "" ? (
+                <Text modifiers={[font({ size: 13, weight: "semibold" }), foregroundStyle(c.muted), lineLimit(1), layoutPriority(2)]}>
+                  {computer.name}
+                </Text>
+              ) : null}
+              {hiddenAgents > 0 ? (
+                <Text modifiers={[font({ size: 12, weight: "medium" }), foregroundStyle(c.dim), lineLimit(1), layoutPriority(1)]}>
+                  {`+${noun(hiddenAgents, "agent", "agents")}`}
+                </Text>
+              ) : null}
+              <Spacer />
+              <HStack spacing={9}>
+                {servers.map((server, index) => (
+                  <HStack key={`${index}:${server.name}`} spacing={4}>
+                    <Image
+                      systemName="circle.fill"
+                      size={6}
+                      color={server.status === "failed" ? c.failed : server.status === "starting" ? c.starting : c.running}
+                    />
+                    <Text modifiers={[font({ size: 12, weight: "semibold" }), foregroundStyle(c.primary), lineLimit(1)]}>
+                      {server.name}
+                    </Text>
+                    {total <= 2 && server.port > 0 ? (
+                      <Text
+                        modifiers={[
+                          font({ size: 12, weight: "medium", design: "monospaced" }),
+                          foregroundStyle(c.muted),
+                          lineLimit(1),
+                        ]}
+                      >
+                        {`:${server.port}`}
+                      </Text>
+                    ) : null}
+                  </HStack>
+                ))}
+                {hiddenServers > 0 ? (
+                  <Text modifiers={[font({ size: 12, weight: "semibold" }), foregroundStyle(c.muted)]}>{`+${hiddenServers}`}</Text>
+                ) : null}
+              </HStack>
+            </HStack>
+          ) : null}
+          {computer.agents.slice(0, rows).map((agent, index) => (
+            <Link key={`${index}:${agent.id}`} destination={agentUrl(computer.id, agent.id)} modifiers={[buttonStyle("plain")]}>
+              <HStack spacing={8} modifiers={[frame({ height: island ? 22 : 24 })]}>
+                {photo(agent.avatar, island ? 20 : 22)}
+                <Text
+                  modifiers={[
+                    font({ size: island ? 13.5 : 14, weight: "semibold" }),
+                    foregroundStyle(c.primary),
+                    lineLimit(1),
+                    fixedSize({ horizontal: true }),
+                  ]}
+                >
+                  {agent.name}
+                </Text>
+                <Text
+                  modifiers={[font({ size: island ? 12.5 : 13 }), foregroundStyle(c.muted), lineLimit(1), privacySensitive()]}
+                >
+                  {agent.task}
+                </Text>
+                <Spacer />
+                {agent.subagents > 0 ? (
+                  <HStack spacing={2}>
+                    <Image systemName="arrow.triangle.branch" size={11} color={c.accent} />
+                    <Text modifiers={[font({ size: 12, weight: "semibold" }), foregroundStyle(c.secondary)]}>
+                      {String(agent.subagents)}
+                    </Text>
+                  </HStack>
+                ) : null}
+                {agent.startedAt > 0 ? (
+                  <Text
+                    timerInterval={{
+                      lower: new Date(agent.startedAt * 1000),
+                      upper: new Date(agent.startedAt * 1000 + 100 * 3_600_000),
+                    }}
+                    countsDown={false}
+                    modifiers={[
+                      font({ size: 13, weight: "medium" }),
+                      monospacedDigit(),
+                      foregroundStyle(c.secondary),
+                      frame({ minWidth: 38, alignment: "trailing" }),
+                    ]}
+                  />
+                ) : null}
+              </HStack>
+            </Link>
+          ))}
+        </VStack>
+      );
+    };
+    const groups = (island: boolean) => {
+      const c = island ? palettes.dark : colors;
+      const { groups: listed, footer, shown, total } = fold(island);
+      const parts: ReactElement[] = [];
+      listed.forEach((computer, index) => {
+        if (index > 0) {
+          parts.push(
+            <HStack
+              key={`line:${index}`}
+              modifiers={[frame({ maxWidth: 10_000, minHeight: 0.5, maxHeight: 0.5 }), background(c.hairline), padding({ vertical: 3 })]}
+            >
+              <Spacer />
+            </HStack>,
+          );
+        }
+        parts.push(group(computer, shown[index] ?? 0, total, island, `group:${index}`));
+      });
+      if (footer) {
+        parts.push(
+          <Text key="footer" modifiers={[font({ size: 12, weight: "semibold" }), foregroundStyle(c.muted), lineLimit(1), frame({ height: 18 })]}>
+            {`+${noun(footer.computers, "more computer", "more computers")}, ${noun(footer.agents, "agent", "agents")}, ${noun(footer.servers, "server", "servers")}`}
+          </Text>,
+        );
+      }
+      return parts;
+    };
+    const flat = ordered.flatMap((computer) => computer.agents);
+    const lead = (
+      <HStack spacing={5} modifiers={[padding({ leading: 8 })]}>
+        <Image systemName="sparkles" size={14} color={palettes.dark.accent} />
+        <Text modifiers={[font({ size: 13.5, weight: "semibold" }), foregroundStyle("#FFFFFF"), lineLimit(1)]}>
+          {noun(agentTotal, "agent", "agents")}
+        </Text>
+        {subagentTotal > 0 ? (
+          <HStack spacing={2}>
+            <Image systemName="arrow.triangle.branch" size={11} color={palettes.dark.accent} />
+            <Text modifiers={[font({ size: 12.5, weight: "semibold" }), foregroundStyle(palettes.dark.secondary), lineLimit(1)]}>
+              {String(subagentTotal)}
+            </Text>
+          </HStack>
+        ) : null}
+      </HStack>
+    );
+    const trail =
+      serverTotal > 0 ? (
+        <HStack spacing={5} modifiers={[padding({ trailing: 8 })]}>
+          <Image systemName="server.rack" size={14} color={palettes.dark.muted} />
+          <Text modifiers={[font({ size: 13.5, weight: "semibold" }), foregroundStyle("#FFFFFF"), lineLimit(1)]}>
+            {noun(serverTotal, "server", "servers")}
+          </Text>
+        </HStack>
+      ) : null;
+    const twoComputers = ordered.length === 2 && moreComputers === 0;
+    const card = (
+      <VStack
+        alignment="leading"
+        spacing={0}
+        modifiers={[padding({ horizontal: 14, vertical: 8 }), activityBackgroundTint(colors.background), widgetURL(props.tapUrl)]}
+      >
+        {groups(false)}
+      </VStack>
+    );
+    return {
+      banner: card,
+      bannerSmall: card,
+      compactLeading: (
+        <HStack spacing={-8} modifiers={[padding({ leading: 6 }), widgetURL(props.tapUrl)]}>
+          {flat.slice(0, 3).map((agent, index) => photo(agent.avatar, 20, `${index}:${agent.id}`))}
+        </HStack>
+      ),
+      compactTrailing: twoComputers ? (
+        <VStack spacing={0} modifiers={[padding({ trailing: 6 })]}>
+          {ordered.map((computer) => (
+            <HStack key={computer.id || computer.name} spacing={3}>
+              <Image systemName={symbolOf(computer.name)} size={12} color={palettes.dark.muted} />
+              <Text modifiers={[font({ size: 13, weight: "semibold" }), foregroundStyle("#FFFFFF"), lineLimit(1)]}>
+                {String(computer.agentCount)}
+              </Text>
+            </HStack>
+          ))}
+        </VStack>
+      ) : (
+        <HStack modifiers={[padding({ trailing: 6 })]}>
+          <Text modifiers={[font({ size: 15, weight: "semibold" }), foregroundStyle("#FFFFFF"), lineLimit(1)]}>
+            {String(agentTotal)}
+          </Text>
+        </HStack>
+      ),
+      minimal: <HStack modifiers={[widgetURL(props.tapUrl)]}>{islandAvatar(22)}</HStack>,
+      expandedLeading: lead,
+      expandedTrailing: trail,
+      expandedBottom: (
+        <VStack alignment="leading" spacing={0} modifiers={[padding({ horizontal: 12, bottom: 8 }), widgetURL(props.tapUrl)]}>
+          {groups(true)}
+        </VStack>
+      ),
+    };
+  };
   const agents = stale ? [] : props.agents;
   const photos = (size: number) => (
     <HStack spacing={-size * 0.3}>{agents.slice(0, 3).map((agent) => photo(agent.avatar, size, agent.url))}</HStack>
@@ -203,6 +499,7 @@ function agentLiveActivityLayout(
       {content}
     </Link>
   );
+  if (!stale && props.mode === "working" && (props.computers?.length ?? 0) > 0) return crew();
   return {
     banner: (
       <VStack
