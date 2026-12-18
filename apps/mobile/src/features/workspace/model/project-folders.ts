@@ -29,6 +29,66 @@ function insertBefore(order: string[], folder: WaitingFolder): void {
   order.splice(index >= 0 ? index : order.length, 0, folder.sectionId);
 }
 
+const CHAT_PLACEMENT_PREFIX = "chat:";
+
+/**
+ * The place of a chat in a project (`chat:<chat id>`), kept with the person's places on the host. Copy of
+ * `mergeChatPlacements` of the Mac app (src/renderer/src/features/sidebar/chat-project-placement.ts). A group chat with
+ * a place shows in that project and the chats of the project follow the person's own order. A place in a project that
+ * is gone or hidden is ignored. It is layout only and never grants access.
+ */
+function mergeChatPlacements(
+  base: SidebarLayoutSnapshot,
+  projectSectionIds: ReadonlySet<string>,
+  channelIds: ReadonlySet<string>,
+  placements: SidebarPlacements,
+): SidebarLayoutSnapshot {
+  const placed = new Map<string, { sectionId: string; beforeId: string | null }>();
+  for (const [key, place] of Object.entries(placements)) {
+    if (!key.startsWith(CHAT_PLACEMENT_PREFIX)) continue;
+    if (!place?.parentId || !projectSectionIds.has(place.parentId)) continue;
+    placed.set(key.slice(CHAT_PLACEMENT_PREFIX.length), { sectionId: place.parentId, beforeId: place.beforeSectionId });
+  }
+  if (placed.size === 0) return base;
+  const assignments = { ...base.agentAssignments };
+  for (const [chatId, place] of placed) {
+    if (channelIds.has(chatId)) assignments[chatId] = place.sectionId;
+  }
+  const baseIndex = new Map(base.agentOrder.map((id, index) => [id, index]));
+  const members = new Map<string, string[]>();
+  for (const [chatId, sectionId] of Object.entries(assignments)) {
+    if (!projectSectionIds.has(sectionId)) continue;
+    members.set(sectionId, [...(members.get(sectionId) ?? []), chatId]);
+  }
+  const grouped = new Set<string>();
+  const ordered: string[] = [];
+  for (const [sectionId, ids] of members) {
+    const rank = (id: string) => baseIndex.get(id) ?? Number.MAX_SAFE_INTEGER;
+    const list = ids.filter((id) => placed.get(id)?.sectionId !== sectionId).sort((a, b) => rank(a) - rank(b));
+    let waiting = ids.filter((id) => placed.get(id)?.sectionId === sectionId).sort((a, b) => rank(a) - rank(b));
+    while (waiting.length > 0) {
+      const ready = waiting.filter((id) => {
+        const beforeId = placed.get(id)?.beforeId ?? null;
+        return beforeId === null || list.includes(beforeId) || !waiting.includes(beforeId);
+      });
+      const batch = ready.length > 0 ? ready : waiting.slice(0, 1);
+      for (const id of batch) {
+        const beforeId = placed.get(id)?.beforeId ?? null;
+        const at = beforeId === null ? -1 : list.indexOf(beforeId);
+        list.splice(at >= 0 ? at : list.length, 0, id);
+      }
+      waiting = waiting.filter((id) => !batch.includes(id));
+    }
+    for (const id of list) grouped.add(id);
+    ordered.push(...list);
+  }
+  return {
+    ...base,
+    agentAssignments: assignments,
+    agentOrder: [...base.agentOrder.filter((id) => !grouped.has(id)), ...ordered],
+  };
+}
+
 /**
  * The desktop shows each project as a folder and puts the agents of the project in it. This does the same with the
  * layout of the host. The host keeps the place of each project folder (its parent folder or project, and its position)
@@ -40,6 +100,7 @@ export function withProjectFolders(
   projects: readonly SidebarProject[],
   agentIds: readonly string[],
   placements: SidebarPlacements = {},
+  channelIds: readonly string[] = [],
 ): SidebarLayoutSnapshot | null {
   if (!layout || projects.length === 0) return layout;
   const known = new Set(agentIds);
@@ -80,7 +141,12 @@ export function withProjectFolders(
     for (const folder of batch) insertBefore(order, folder);
     waiting = waiting.filter((folder) => !batch.includes(folder));
   }
-  return { ...layout, sections: [...sections, ...serverSections], order, agentAssignments };
+  return mergeChatPlacements(
+    { ...layout, sections: [...sections, ...serverSections], order, agentAssignments },
+    projectSectionIds,
+    new Set(channelIds),
+    placements,
+  );
 }
 
 /** The desktop sidebar shows a thread under its agent only while the agent works in it (commit 5e12b87b7). */

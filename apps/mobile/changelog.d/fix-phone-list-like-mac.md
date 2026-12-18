@@ -9,3 +9,4 @@
   of side threads), and a closed folder shows a small spinner while an agent in it works. Before, the phone did not
   ask the computer for the numbers, so the badge stayed empty.
 - The Audit log hides the rows about people added to or removed from a group chat, until the app has text for them.
+- A group chat that you put in a project on the desktop shows in that project, and the chats of a project follow your own order.

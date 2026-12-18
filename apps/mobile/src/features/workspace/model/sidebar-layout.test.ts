@@ -102,3 +102,26 @@ describe("group chats in the agent list", () => {
     expect(rows(lost)).toContain("[Unassigned]");
   });
 });
+
+describe("chat places in a project", () => {
+  const withProject = (chatPlaces: SidebarPlacements, agentIds: string[] = []) =>
+    withProjectFolders(
+      { ...layout, agentOrder: ["a1", "a3", "g1"] },
+      [{ id: "alpha", name: "alpha", agentIds }],
+      ["a1", "a2", "a3"],
+      { alpha: { parentId: null, beforeSectionId: null }, ...chatPlaces },
+      ["g1"],
+    );
+
+  it("shows a group chat in the project and keeps the order of the person", () => {
+    const merged = withProject({ "chat:g1": { parentId: "project:alpha", beforeSectionId: "a3" } }, ["a1", "a3"]);
+    expect(merged?.agentAssignments.g1).toBe("project:alpha");
+    expect(merged?.agentOrder.filter((id) => ["a1", "g1", "a3"].includes(id))).toEqual(["a1", "g1", "a3"]);
+  });
+
+  it("ignores a place in a project that is not shown, and a place without data", () => {
+    const merged = withProject({ "chat:g1": { parentId: "project:gone", beforeSectionId: null } });
+    expect(merged?.agentAssignments.g1).toBe("work");
+    expect(withProject({})?.agentOrder).toEqual(["a1", "a3", "g1"]);
+  });
+});

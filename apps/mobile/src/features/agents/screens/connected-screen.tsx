@@ -495,8 +495,15 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const projects = useSidebarProjects(activeServer.id, activeServerOnline);
   const projectPlacements = useSidebarPlacements(activeServer.id, activeServerOnline);
   const listLayout = useMemo(
-    () => withProjectFolders(sidebar?.layout ?? null, projects, activeAgentIds, projectPlacements),
-    [sidebar?.layout, projects, activeAgentIds, projectPlacements],
+    () =>
+      withProjectFolders(
+        sidebar?.layout ?? null,
+        projects,
+        activeAgentIds,
+        projectPlacements,
+        openChannels.map((channel) => channel.id),
+      ),
+    [sidebar?.layout, projects, activeAgentIds, projectPlacements, openChannels],
   );
   const queryClient = useQueryClient();
   const queryScope = useQueryScope();
