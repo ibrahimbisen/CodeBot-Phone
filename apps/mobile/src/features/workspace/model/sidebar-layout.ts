@@ -4,11 +4,18 @@ import {
   sidebarFolderAncestors,
   sidebarFolderParents,
   sidebarFolderPath,
+  sidebarFolderTreeOrder,
 } from "@codebot/contracts/ipc";
 import type { MobileTranslate } from "@codebot/i18n/mobile";
 import { currentText } from "@/shared/lib/text";
 import { isProjectSectionId } from "./project-folders";
 import type { MobileAgent } from "./workspace-types";
+
+/**
+ * The desktop name of the folder of the agents that are in no folder (`sidebar.section.unassigned`). The mobile catalog
+ * has no key for it: packages/ are copies of the Mac app repository, so a key needs a change there. English only.
+ */
+const UNASSIGNED_FOLDER_TITLE = "Unassigned";
 
 export { isProjectSectionId, sidebarThreads, withProjectFolders } from "./project-folders";
 
@@ -111,16 +118,21 @@ export function mobileSidebarItems(
       : sorted;
   if (!layout) return withChildren(aside ? chats.filter((chat) => !aside.has(chat.id)) : chats);
   const names = new Map(layout.sections.map((section) => [section.id, section.name]));
+  const ordered = new Set(layout.order);
   const groups = new Map<string, MobileSidebarItem[]>();
   for (const chat of chats) {
     const assigned = layout.agentAssignments[chat.id];
-    const sectionId = assigned && names.has(assigned) ? assigned : SIDEBAR_UNASSIGNED_SECTION_ID;
+    const sectionId = assigned && names.has(assigned) && ordered.has(assigned) ? assigned : SIDEBAR_UNASSIGNED_SECTION_ID;
     const group = groups.get(sectionId) ?? [];
     group.push(chat);
     groups.set(sectionId, group);
   }
   const parents = sidebarFolderParents(layout);
-  return layout.order.flatMap((id) => {
+  const unassignedTitle =
+    layout.sections.length > 0 ? UNASSIGNED_FOLDER_TITLE : t("mobile.workspace.section.agents");
+  // The desktop draws the folders as a tree: each folder is followed by the folders in it. A flat `order` may put a
+  // folder in a folder after other folders (a project placed in a folder), so build the tree order the same way.
+  return sidebarFolderTreeOrder(layout.order, parents).flatMap((id) => {
     const ancestorIds = sidebarFolderAncestors(parents, id);
     if (ancestorIds.some((ancestorId) => collapsedSectionIds.has(ancestorId))) return [];
     const all = groups.get(id) ?? [];
@@ -130,7 +142,7 @@ export function mobileSidebarItems(
     const title = named
       ? names.get(id)
       : id === SIDEBAR_UNASSIGNED_SECTION_ID
-        ? t("mobile.workspace.section.agents")
+        ? unassignedTitle
         : undefined;
     if (title === undefined || (id === SIDEBAR_UNASSIGNED_SECTION_ID && group.length === 0)) return [];
     const parentId = parents.get(id);
