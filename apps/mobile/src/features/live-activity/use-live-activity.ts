@@ -33,7 +33,6 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
-import { supportLog, supportLogValue } from "@/features/support/model/support-log";
 import { useLiveActivitiesPreference } from "@/features/settings/model/live-activities";
 import {
   effectiveServerNotificationSetting,
@@ -44,12 +43,14 @@ import {
   showsInLiveActivity,
   usePushNotificationPreference,
 } from "@/features/settings/model/push-notifications";
+import { supportLog, supportLogValue } from "@/features/support/model/support-log";
 import type { LiveWorkspaceStore } from "@/features/workspace/model/live-workspace-store";
 import type { MobileAgent, MobileServer } from "@/features/workspace/model/workspace-types";
 import { usePushEnvironment } from "@/shared/lib/push-environment";
 import { currentLocale, currentText } from "@/shared/lib/text";
 import { agentLiveActivity } from "./agent-live-activity";
 import type { AgentLiveActivityNative } from "./agent-live-activity.types";
+import { openAppStaleDate, runningSubagents } from "./model/live-activity-counts";
 import {
   emptyLiveActivityDismissals,
   type LiveActivityDismissals,
@@ -76,8 +77,12 @@ const AWAY_COLOR_MOOD: LiveActivityMood = "idle";
 const MAX_TIMER_MS = 2_147_483_647;
 /** The app asks each host for its computer (agents, dev servers) at most this often while it is open. */
 const COMPUTER_REFRESH_MS = 5000;
-/** A host that cannot answer (an older Mac app) is not asked again for this long. */
-const COMPUTER_RETRY_MS = 10 * 60 * 1000;
+/** After a failed or lost request (a short break of the connection, an older Mac app) the next one waits this long. */
+const COMPUTER_RETRY_MS = 30 * 1000;
+/** A count of subagents older than this is not used. */
+const COMPUTER_COUNT_FRESH_MS = 15 * 1000;
+/** The open app moves the stale date of an unchanged activity on at this pace (see `openAppStaleDate`). */
+const OPEN_APP_REFRESH_MS = 60 * 1000;
 /** The answer of a host is used for this long; after that its dev servers are dropped. */
 const COMPUTER_FRESH_MS = 2 * 60 * 1000;
 
@@ -85,7 +90,8 @@ interface ComputerEntry {
   at: number;
   computer: LiveActivityComputer | null;
   failedAt: number;
-  loading: boolean;
+  /** When the request that runs now started. 0: none runs. */
+  loadingSince: number;
 }
 
 type BloubAgent = Pick<DynamicIslandAgentIdentity, "avatarSeed" | "avatarHue" | "avatarColor">;
@@ -217,7 +223,8 @@ export function useLiveActivity({
           setActivityStartedAt(startedAt);
         },
         change: (change) => supportLog.add("info", "app", `Live Activity ${change}`),
-        failed: (stage, error) => supportLog.add("warn", "app", `Live Activity ${stage} failed: ${supportLogValue(error)}`),
+        failed: (stage, error) =>
+          supportLog.add("warn", "app", `Live Activity ${stage} failed: ${supportLogValue(error)}`),
         shown: (props, startedAt) => {
           if (disposed.current) return;
           if (props) supportLog.add("info", "app", `Live Activity shown: ${props.mode}, ${props.title}`);
@@ -309,9 +316,14 @@ export function useLiveActivity({
     const now = Date.now();
     for (const server of serversRef.current) {
       if (server.state !== "online" || !supportsPushRef.current(server.id)) continue;
-      const entry = computers.current.get(server.id) ?? { at: 0, computer: null, failedAt: 0, loading: false };
-      if (entry.loading || now - entry.at < COMPUTER_REFRESH_MS || now - entry.failedAt < COMPUTER_RETRY_MS) continue;
-      computers.current.set(server.id, { ...entry, loading: true });
+      const entry = computers.current.get(server.id) ?? { at: 0, computer: null, failedAt: 0, loadingSince: 0 };
+      if (
+        now - entry.loadingSince < COMPUTER_RETRY_MS ||
+        now - entry.at < COMPUTER_REFRESH_MS ||
+        now - entry.failedAt < COMPUTER_RETRY_MS
+      )
+        continue;
+      computers.current.set(server.id, { ...entry, loadingSince: now });
       const request: LiveActivityComputerRequest = {
         serverId: server.id,
         serverName: server.name.slice(0, 60),
@@ -321,10 +333,13 @@ export function useLiveActivity({
         .current(server.id, request)
         .then((computer) => {
           const before = computers.current.get(server.id)?.computer ?? null;
-          computers.current.set(server.id, { at: Date.now(), computer, failedAt: 0, loading: false });
+          computers.current.set(server.id, { at: Date.now(), computer, failedAt: 0, loadingSince: 0 });
           if (!disposed.current && JSON.stringify(before) !== JSON.stringify(computer)) publishRef.current();
         })
-        .catch(() => computers.current.set(server.id, { at: 0, computer: null, failedAt: Date.now(), loading: false }));
+        .catch((error: unknown) => {
+          supportLog.add("warn", "app", `Live Activity computer failed: ${supportLogValue(error)}`);
+          computers.current.set(server.id, { ...entry, failedAt: Date.now(), loadingSince: 0 });
+        });
     }
   }, []);
   const summaryAvatar = useCallback(
@@ -364,7 +379,7 @@ export function useLiveActivity({
       lastPublish.current = { mode, at: Date.now() };
       void syncFor(live.native).show(
         props && fitLiveActivityProps(props),
-        foregroundRef.current ? undefined : staleDate.current,
+        foregroundRef.current ? openAppStaleDate(Date.now()) : staleDate.current,
       );
 
       function summaryServers(serverIds: readonly string[]): LiveActivitySummaryServer[] {
@@ -373,15 +388,22 @@ export function useLiveActivity({
           const muted = live?.coordinator.mutedAgentIds(serverId);
           const activities = activityByServer[serverId] ?? {};
           const counts = subagentCountsByServer[serverId] ?? {};
+          const entry = computers.current.get(serverId);
+          const hostAgents =
+            entry && Date.now() - entry.at < COMPUTER_COUNT_FRESH_MS ? entry.computer?.agents : undefined;
           const agents = agentsRef.current.flatMap((agent) => {
             if (agent.serverId !== serverId || muted?.has(agent.id)) return [];
             const phase = activities[agent.id]?.phase;
-            const reported = counts[agent.id];
-            const subagents = reported === undefined ? 0 : (reported ?? 1);
+            const hostCount = hostAgents?.find((candidate) => candidate.id === agent.id)?.subagents;
+            const subagents = runningSubagents(counts[agent.id], hostCount);
             const working = (phase !== undefined && phase !== "waiting") || subagents > 0;
             return working ? [{ id: agent.id, name: agent.name, subagents }] : [];
           });
-          return { id: serverId, name: serversRef.current.find((server) => server.id === serverId)?.name ?? "", agents };
+          return {
+            id: serverId,
+            name: serversRef.current.find((server) => server.id === serverId)?.name ?? "",
+            agents,
+          };
         });
       }
 
@@ -393,7 +415,9 @@ export function useLiveActivity({
         const agents = local.agents
           .map((agent) => {
             const known = host?.agents.find((candidate) => candidate.id === agent.id);
-            const mobile = agentsRef.current.find((candidate) => candidate.serverId === server.id && candidate.id === agent.id);
+            const mobile = agentsRef.current.find(
+              (candidate) => candidate.serverId === server.id && candidate.id === agent.id,
+            );
             return {
               ...agent,
               avatar: mobile ? summaryAvatar(mobile) : (known?.avatar ?? ""),
@@ -482,7 +506,7 @@ export function useLiveActivity({
           turnId: presentation.item.turnId,
         });
       }
-      void syncFor(live.native).show(fitted, foregroundRef.current ? undefined : staleDate.current);
+      void syncFor(live.native).show(fitted, foregroundRef.current ? openAppStaleDate(Date.now()) : staleDate.current);
 
       function workingThread(): string | null {
         const working = live?.coordinator.workingTurn(presentation);
@@ -760,6 +784,12 @@ export function useLiveActivity({
     publish(!foreground);
   }, [foreground, publish]);
 
+  useEffect(() => {
+    if (!live || !foreground || !enabled) return;
+    const interval = setInterval(() => publishRef.current(), OPEN_APP_REFRESH_MS);
+    return () => clearInterval(interval);
+  }, [live, foreground, enabled]);
+
   const summaryMode = modeChoice?.mode === "everything" || modeChoice?.mode === "server";
   const pushCandidate = modeChoice?.mode === "server" ? pickedServer(modeChoice.serverId) : activeServerId;
   const pushServerId =
@@ -782,7 +812,10 @@ export function useLiveActivity({
   }, [live, foreground, pushServerId, savedDismissals, updateDismissals]);
   useEffect(() => {
     const covers = pushServerId !== null && !summaryMode;
-    useLiveActivityHost.setState({ serverId: covers ? pushServerId : null, startedAt: covers ? activityStartedAt : null });
+    useLiveActivityHost.setState({
+      serverId: covers ? pushServerId : null,
+      startedAt: covers ? activityStartedAt : null,
+    });
     return () => useLiveActivityHost.setState({ serverId: null, startedAt: null });
   }, [pushServerId, summaryMode, activityStartedAt]);
   const computerCount = servers.filter((server) => !hidden?.has(server.id)).length;
