@@ -3,6 +3,8 @@ import type { AgentEvent, AvatarColor, DynamicIslandAgentIdentity, TeamRealtimeE
 import { TEAM_API_ROUTES } from "@codebot/contracts/team-api-routes";
 import {
   LIVE_ACTIVITY_PUSH_ROUTES,
+  type LiveActivityComputer,
+  type LiveActivityComputerRequest,
   type LiveActivityPushRegistration,
 } from "@codebot/contracts/team-protocol/live-activity-push-v1";
 import type { TeamProtocolV2Json } from "@codebot/contracts/team-protocol/v2";
@@ -23,10 +25,15 @@ import {
   liveActivityView,
 } from "@codebot/team-client/live-activity-props";
 import { encodeLiveActivityBytes } from "@codebot/team-client/live-activity-seal";
-import { type LiveActivitySummaryServer, liveActivitySummaryProps } from "@codebot/team-client/live-activity-summary";
+import {
+  type LiveActivitySummaryServer,
+  liveActivityLocalComputer,
+  liveActivitySummaryProps,
+} from "@codebot/team-client/live-activity-summary";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { supportLog, supportLogValue } from "@/features/support/model/support-log";
 import { useLiveActivitiesPreference } from "@/features/settings/model/live-activities";
 import {
   effectiveServerNotificationSetting,
@@ -67,6 +74,19 @@ const BACKGROUND_PUBLISH_INTERVAL_MS = 1000;
 const BLOUBS_PER_PAUSE = 4;
 const AWAY_COLOR_MOOD: LiveActivityMood = "idle";
 const MAX_TIMER_MS = 2_147_483_647;
+/** The app asks each host for its computer (agents, dev servers) at most this often while it is open. */
+const COMPUTER_REFRESH_MS = 5000;
+/** A host that cannot answer (an older Mac app) is not asked again for this long. */
+const COMPUTER_RETRY_MS = 10 * 60 * 1000;
+/** The answer of a host is used for this long; after that its dev servers are dropped. */
+const COMPUTER_FRESH_MS = 2 * 60 * 1000;
+
+interface ComputerEntry {
+  at: number;
+  computer: LiveActivityComputer | null;
+  failedAt: number;
+  loading: boolean;
+}
 
 type BloubAgent = Pick<DynamicIslandAgentIdentity, "avatarSeed" | "avatarHue" | "avatarColor">;
 
@@ -82,6 +102,11 @@ interface LiveActivityInput {
   /** The host sends the summary of the modes "Everything working" and "One server" while the app is away. */
   supportsSummaryPush: (serverId: string) => boolean;
   sideThreadOfTurn: (serverId: string, agentId: string, turnId: string) => string | null;
+  /**
+   * Asks a host for its computer as the summary Live Activity shows it (`/v1/live-activity/computer`): the dev servers,
+   * and the task and start of each working agent. An older Mac app fails; the phone then builds the computer itself.
+   */
+  fetchComputer: (serverId: string, body: LiveActivityComputerRequest) => Promise<LiveActivityComputer | null>;
 }
 
 export function useLiveActivity({
@@ -95,6 +120,7 @@ export function useLiveActivity({
   supportsPush,
   supportsSummaryPush,
   sideThreadOfTurn,
+  fetchComputer,
 }: LiveActivityInput): (serverId: string, event: AgentEvent | TeamRealtimeEvent) => void {
   const live = useMemo(() => {
     const native = agentLiveActivity();
@@ -132,9 +158,22 @@ export function useLiveActivity({
   agentsRef.current = agents;
   const serversRef = useRef(servers);
   serversRef.current = servers;
+  /** The server of the mode "One server". A removed server gives the first one, like the picker in Settings. */
+  const pickedServer = useCallback(
+    (serverId: string | null): string | null =>
+      serverId && serversRef.current.some((server) => server.id === serverId)
+        ? serverId
+        : (serversRef.current[0]?.id ?? null),
+    [],
+  );
   const loadAvatarRef = useRef(loadAgentAvatar);
   loadAvatarRef.current = loadAgentAvatar;
   const loadPhotoRef = useRef<(serverId: string, agentId: string, avatarUrl: string) => void>(() => undefined);
+  const fetchComputerRef = useRef(fetchComputer);
+  fetchComputerRef.current = fetchComputer;
+  const supportsPushRef = useRef(supportsPush);
+  supportsPushRef.current = supportsPush;
+  const computers = useRef(new Map<string, ComputerEntry>());
   const postRef = useRef(post);
   postRef.current = post;
   const sideThreadOfTurnRef = useRef(sideThreadOfTurn);
@@ -177,9 +216,11 @@ export function useLiveActivity({
           setPushToken(token);
           setActivityStartedAt(startedAt);
         },
-        change: () => undefined,
+        change: (change) => supportLog.add("info", "app", `Live Activity ${change}`),
+        failed: (stage, error) => supportLog.add("warn", "app", `Live Activity ${stage} failed: ${supportLogValue(error)}`),
         shown: (props, startedAt) => {
           if (disposed.current) return;
+          if (props) supportLog.add("info", "app", `Live Activity shown: ${props.mode}, ${props.title}`);
           const failure = props ? shownFailures.current.get(props) : undefined;
           const pushServer = pushServerRef.current;
           const otherServerPushes = !foregroundRef.current && pushServer !== null && pushServer !== failure?.serverId;
@@ -263,18 +304,58 @@ export function useLiveActivity({
     [drawBloub],
   );
 
+  /** The host answers are cached: ask the hosts again when the last answer is older than 5 seconds. */
+  const refreshComputers = useCallback(() => {
+    const now = Date.now();
+    for (const server of serversRef.current) {
+      if (server.state !== "online" || !supportsPushRef.current(server.id)) continue;
+      const entry = computers.current.get(server.id) ?? { at: 0, computer: null, failedAt: 0, loading: false };
+      if (entry.loading || now - entry.at < COMPUTER_REFRESH_MS || now - entry.failedAt < COMPUTER_RETRY_MS) continue;
+      computers.current.set(server.id, { ...entry, loading: true });
+      const request: LiveActivityComputerRequest = {
+        serverId: server.id,
+        serverName: server.name.slice(0, 60),
+        locale: currentLocale(),
+      };
+      void fetchComputerRef
+        .current(server.id, request)
+        .then((computer) => {
+          const before = computers.current.get(server.id)?.computer ?? null;
+          computers.current.set(server.id, { at: Date.now(), computer, failedAt: 0, loading: false });
+          if (!disposed.current && JSON.stringify(before) !== JSON.stringify(computer)) publishRef.current();
+        })
+        .catch(() => computers.current.set(server.id, { at: 0, computer: null, failedAt: Date.now(), loading: false }));
+    }
+  }, []);
+  const summaryAvatar = useCallback(
+    (agent: MobileAgent): string => {
+      if (!live) return "";
+      if (agent.avatarUrl) {
+        const saved = avatars.current.get(photoName(agent.serverId, agent.id, agent.avatarUrl));
+        if (saved) return saved;
+        if (saved === undefined) loadPhotoRef.current(agent.serverId, agent.id, agent.avatarUrl);
+      }
+      return bloubFile(agent, "working");
+    },
+    [live, bloubFile],
+  );
+
   const publishSummary = useCallback(
     (scope: "all" | "server", shownOrder: readonly string[], pickedServerId: string | null, force: boolean) => {
       if (!live) return;
+      refreshComputers();
       const summary = summaryServers(
         scope === "server" ? shownOrder.filter((serverId) => serverId === pickedServerId) : shownOrder,
       );
       const props = liveActivitySummaryProps(summary, {
+        computers: summary.map(summaryComputer),
         t: currentText().t,
         scope,
-        idle: foregroundRef.current ? "end" : "idle",
+        // Never end here: the activity must exist while the app is open, because iOS lets the app start it only in
+        // the foreground, and the host push needs its push token to update it when the app is away.
+        idle: "idle",
       });
-      const mode = props ? `summary:${props.title}:${props.detail}` : null;
+      const mode = props ? `summary:${props.title}:${props.detail}:${JSON.stringify(props.computers ?? null)}` : null;
       const wait = lastPublish.current.at + BACKGROUND_PUBLISH_INTERVAL_MS - Date.now();
       if (!force && !foregroundRef.current && mode === lastPublish.current.mode && wait > 0) {
         timer.current = setTimeout(() => publishRef.current(), wait);
@@ -298,13 +379,38 @@ export function useLiveActivity({
             const reported = counts[agent.id];
             const subagents = reported === undefined ? 0 : (reported ?? 1);
             const working = (phase !== undefined && phase !== "waiting") || subagents > 0;
-            return working ? [{ name: agent.name, subagents }] : [];
+            return working ? [{ id: agent.id, name: agent.name, subagents }] : [];
           });
-          return { name: serversRef.current.find((server) => server.id === serverId)?.name ?? "", agents };
+          return { id: serverId, name: serversRef.current.find((server) => server.id === serverId)?.name ?? "", agents };
         });
       }
+
+      /** The local computer (name, agents), with what the host knows: tasks, start times, dev servers. */
+      function summaryComputer(server: LiveActivitySummaryServer): LiveActivityComputer {
+        const local = liveActivityLocalComputer(server);
+        const entry = computers.current.get(server.id ?? "");
+        const host = entry && Date.now() - entry.at < COMPUTER_FRESH_MS ? entry.computer : null;
+        const agents = local.agents
+          .map((agent) => {
+            const known = host?.agents.find((candidate) => candidate.id === agent.id);
+            const mobile = agentsRef.current.find((candidate) => candidate.serverId === server.id && candidate.id === agent.id);
+            return {
+              ...agent,
+              avatar: mobile ? summaryAvatar(mobile) : (known?.avatar ?? ""),
+              task: known?.task ?? "",
+              startedAt: known?.startedAt ?? 0,
+            };
+          })
+          .sort((a, b) => (a.startedAt || Number.MAX_SAFE_INTEGER) - (b.startedAt || Number.MAX_SAFE_INTEGER));
+        return {
+          ...local,
+          agents,
+          servers: host?.servers ?? [],
+          serverCount: host?.serverCount ?? 0,
+        };
+      }
     },
-    [live, liveState, syncFor],
+    [live, liveState, syncFor, refreshComputers, summaryAvatar],
   );
   const publish = useCallback(
     (force = false) => {
@@ -323,7 +429,12 @@ export function useLiveActivity({
       if (!phoneSecret) return;
       const shownOrder = serverOrder.current.filter((serverId) => !hiddenServers.has(serverId));
       if (preference.mode === "everything" || preference.mode === "server") {
-        publishSummary(preference.mode === "server" ? "server" : "all", shownOrder, preference.serverId, force);
+        publishSummary(
+          preference.mode === "server" ? "server" : "all",
+          shownOrder,
+          pickedServer(preference.serverId),
+          force,
+        );
         return;
       }
       const presentation = live.coordinator.presentation(shownOrder);
@@ -397,7 +508,7 @@ export function useLiveActivity({
         return bloubFile(colored, mood);
       }
     },
-    [live, liveState, syncFor, bloubFile, drawAwayFace, keepAvatars, publishSummary],
+    [live, liveState, syncFor, bloubFile, drawAwayFace, keepAvatars, publishSummary, pickedServer],
   );
   publishRef.current = () => {
     if (!foregroundRef.current) publish();
@@ -650,7 +761,7 @@ export function useLiveActivity({
   }, [foreground, publish]);
 
   const summaryMode = modeChoice?.mode === "everything" || modeChoice?.mode === "server";
-  const pushCandidate = modeChoice?.mode === "server" ? modeChoice.serverId : activeServerId;
+  const pushCandidate = modeChoice?.mode === "server" ? pickedServer(modeChoice.serverId) : activeServerId;
   const pushServerId =
     live &&
     enabled &&
@@ -674,6 +785,14 @@ export function useLiveActivity({
     useLiveActivityHost.setState({ serverId: covers ? pushServerId : null, startedAt: covers ? activityStartedAt : null });
     return () => useLiveActivityHost.setState({ serverId: null, startedAt: null });
   }, [pushServerId, summaryMode, activityStartedAt]);
+  const computerCount = servers.filter((server) => !hidden?.has(server.id)).length;
+  // While the app is open, the dev servers of the hosts change without an event of the phone: ask again every 5 s.
+  useEffect(() => {
+    if (!live || !foreground || !summaryMode) return;
+    refreshComputers();
+    const interval = setInterval(refreshComputers, COMPUTER_REFRESH_MS);
+    return () => clearInterval(interval);
+  }, [live, foreground, summaryMode, refreshComputers]);
   const pushServerName = servers.find((server) => server.id === pushServerId)?.name ?? "";
   const pushServerOnline = servers.some((server) => server.id === pushServerId && server.state === "online");
   useEffect(() => {
@@ -708,7 +827,7 @@ export function useLiveActivity({
         secret: encodeLiveActivityBytes(liveActivityHostKeys(secret, pushServerId).secret),
         locale: currentLocale(),
         away: !foreground,
-        ...(summaryMode ? { summary: true, serverName: pushServerName } : {}),
+        ...(summaryMode ? { summary: true, serverName: pushServerName, computerCount } : {}),
         photos: serverAgents.flatMap((agent) => {
           const awayFace = awayFaceFile(agent);
           const file = agent.avatarUrl
@@ -742,6 +861,7 @@ export function useLiveActivity({
     pushServerOnline,
     summaryMode,
     pushServerName,
+    computerCount,
     pushToken,
     secret,
     environment,
