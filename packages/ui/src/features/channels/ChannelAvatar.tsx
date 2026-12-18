@@ -5,12 +5,19 @@ import type { ComposerAgent } from "../../data";
 import { UsersRound } from "../../icons";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { CHANNEL_ICONS, knownChannelIcon } from "./channel-icons";
+import { PersonAvatar, type PersonProfile } from "./PersonAvatar";
 
 const ROW_LIMIT = 3;
 const CLUSTER_CELLS = 4;
 
+export interface ChannelFace {
+  memberId: string;
+}
+
 interface ChannelAvatarProps {
   members: ChannelMember[];
+  people?: readonly ChannelFace[] | undefined;
+  profiles?: readonly PersonProfile[] | undefined;
   agents: readonly ComposerAgent[];
   layout?: "row" | "cluster";
   icon?: ChannelIcon | null | undefined;
@@ -57,27 +64,41 @@ export function ChannelIconTile(props: { name: ChannelIconName; hue: AvatarHue }
   );
 }
 
+type Face = { key: string; agent: ChannelMember } | { key: string; person: ChannelFace };
+
 function MemberFaces(props: ChannelAvatarProps) {
   const agentFor = (member: ChannelMember) => props.agents.find((agent) => agent.id === member.agentId);
-  const members = createMemo(() => {
+  const profileFor = (memberId: string): PersonProfile =>
+    props.profiles?.find((profile) => profile.memberId === memberId) ?? { memberId };
+  const faces = createMemo((): Face[] => {
     const seen = new Set<string>();
-    return props.members.filter((member) => !seen.has(member.agentId) && Boolean(seen.add(member.agentId)));
+    const people = (props.people ?? []).flatMap((person): Face[] =>
+      seen.has(`p:${person.memberId}`) || !seen.add(`p:${person.memberId}`)
+        ? []
+        : [{ key: `p:${person.memberId}`, person }],
+    );
+    const agents = props.members.flatMap((agent): Face[] =>
+      seen.has(`a:${agent.agentId}`) || !seen.add(`a:${agent.agentId}`) ? [] : [{ key: `a:${agent.agentId}`, agent }],
+    );
+    return [...people, ...agents];
   });
   const cluster = () => props.layout === "cluster";
   const shown = () => {
-    if (!cluster()) return members().slice(0, ROW_LIMIT);
-    if (members().length <= CLUSTER_CELLS) return members();
-    const countWithThreeFaces = members().length - (CLUSTER_CELLS - 1);
-    return members().slice(0, countWithThreeFaces >= 10 ? CLUSTER_CELLS - 2 : CLUSTER_CELLS - 1);
+    if (!cluster()) return faces().slice(0, ROW_LIMIT);
+    if (faces().length <= CLUSTER_CELLS) return faces();
+    const countWithThreeFaces = faces().length - (CLUSTER_CELLS - 1);
+    return faces().slice(0, countWithThreeFaces >= 10 ? CLUSTER_CELLS - 2 : CLUSTER_CELLS - 1);
   };
-  const hidden = () => members().length - shown().length;
+  const hidden = () => faces().length - shown().length;
   return (
     <span class={["channel-avatar", { "channel-avatar-cluster": cluster() }]} aria-hidden="true">
-      <Show when={members().length} fallback={<UsersRound />}>
-        <For each={shown()} keyed={(member) => member.agentId}>
-          {(member) => {
-            const agent = createMemo(() => agentFor(member()));
-            return <AgentAvatar agent={agent()} seed={agent()?.avatarSeed ?? member().agentId} />;
+      <Show when={faces().length} fallback={<UsersRound />}>
+        <For each={shown()} keyed={(face) => face.key}>
+          {(face) => {
+            const current = face();
+            if ("person" in current) return <PersonAvatar person={profileFor(current.person.memberId)} />;
+            const agent = createMemo(() => agentFor(current.agent));
+            return <AgentAvatar agent={agent()} seed={agent()?.avatarSeed ?? current.agent.agentId} />;
           }}
         </For>
         <Show when={cluster() && hidden() > 0}>

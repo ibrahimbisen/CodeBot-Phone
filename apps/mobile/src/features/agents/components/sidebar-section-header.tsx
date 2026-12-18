@@ -16,7 +16,7 @@ import FolderDot from "lucide-react-native/icons/folder-dot";
 import FolderOpen from "lucide-react-native/icons/folder-open";
 import FolderOpenDot from "lucide-react-native/icons/folder-open-dot";
 import { memo, useRef, useState } from "react";
-import { Alert, Pressable, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, View } from "react-native";
 import Animated, { cubicBezier } from "react-native-reanimated";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import {
@@ -44,6 +44,7 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
   custom,
   empty,
   unread,
+  working,
   depth: level,
   chatCount,
   project,
@@ -59,6 +60,7 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
   custom: boolean;
   empty: boolean;
   unread: number;
+  working: number;
   depth: number;
   chatCount: number;
   project: boolean;
@@ -202,6 +204,7 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
               {`(${format.number(chatCount)})`}
             </Typography.Paragraph>
           ) : null}
+          {collapsed && working > 0 ? <ActivityIndicator size="small" color={muted} /> : null}
           {showUnread ? (
             <View className="h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5">
               <Typography.Paragraph className="font-semibold" style={[typeScale.small, { color: accentForeground }]}>

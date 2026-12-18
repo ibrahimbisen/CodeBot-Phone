@@ -55,6 +55,10 @@ function changeMark(change: ServerAuditChange): { Icon: typeof Crown; tone: Tone
       return { Icon: Trash, tone: "danger" };
     case "agent-level":
       return { Icon: KeyRound, tone: "accent" };
+    case "chat-person-added":
+      return { Icon: UserRoundPlus, tone: "success" };
+    case "chat-person-removed":
+      return { Icon: LogOut, tone: "danger" };
   }
 }
 
@@ -118,10 +122,12 @@ export function ServerAuditScreen() {
   const [search, setSearch] = useState("");
   const rows = useMemo(
     () =>
-      (log.data?.entries ?? []).map((entry: ServerAuditEntry) => {
-        const parts = auditLine(entry, t);
-        return { entry, parts, line: auditLineText(parts), actor: auditActor(entry, t) };
-      }),
+      (log.data?.entries ?? [])
+        .map((entry: ServerAuditEntry) => {
+          const parts = auditLine(entry, t);
+          return { entry, parts, line: auditLineText(parts), actor: auditActor(entry, t) };
+        })
+        .filter((row) => row.parts.length > 0),
     [log.data, t],
   );
   const shown = useMemo(() => {

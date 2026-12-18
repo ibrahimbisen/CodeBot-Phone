@@ -24,6 +24,7 @@ export function agentBadgeCount(
   loadedSubagents: number,
   runningThreads: number,
 ): number | undefined {
+  if (reported === 0 && runningThreads === 0) return undefined;
   if (reported !== undefined) return (reported ?? loadedSubagents) + runningThreads;
   return runningThreads > 0 ? runningThreads : undefined;
 }

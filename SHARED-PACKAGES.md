@@ -15,4 +15,4 @@ and commit the result here.
 - `packages/user-errors`
 - `apps/auth-api`
 
-Source commit: `a7c2cf845e95d90a71f265a9f4013815fa920685`
+Source commit: `6a4ed246a0dfb4f819717646c005899c03c42cb7`

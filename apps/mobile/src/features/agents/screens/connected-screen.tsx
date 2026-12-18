@@ -11,7 +11,17 @@ import Layers3 from "lucide-react-native/icons/layers";
 import MessagesSquare from "lucide-react-native/icons/messages-square";
 import PanelLeft from "lucide-react-native/icons/panel-left";
 import WifiOff from "lucide-react-native/icons/wifi-off";
-import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { type FlatList, Pressable, StyleSheet, View, type ViewInstance, type ViewStyle } from "react-native";
 import Animated, {
   cancelAnimation,
@@ -81,6 +91,7 @@ import { ConnectionHeaderStatus } from "@/features/workspace/components/connecti
 import { useWaitingAgentIds } from "@/features/workspace/components/use-agent-activity";
 import { useHomeThreadState } from "@/features/workspace/components/use-home-thread-state";
 import { useUnreadAgentIds, useUnreadCounts } from "@/features/workspace/components/use-live-workspace";
+import { selectLiveState } from "@/features/workspace/components/use-live-workspace";
 import {
   type MobileAgent,
   type MobileWorkspaceActions,
@@ -682,6 +693,35 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     }
     return JSON.stringify([...counts]);
   }, [items, collapsedSectionIds, unreadAgentIds, unreadCounts]);
+  const liveWorkState = useMobileWorkspaceSelector(selectLiveState);
+  const readWorkingAgents = useCallback(
+    () =>
+      activeServerOnline
+        ? JSON.stringify(
+            Object.entries(liveWorkState.get().activityByServer[activeServer.id] ?? {})
+              .filter(([, activity]) => activity.phase !== "waiting")
+              .map(([agentId]) => agentId),
+          )
+        : "[]",
+    [activeServerOnline, liveWorkState, activeServer.id],
+  );
+  const workingAgentsKey = useSyncExternalStore(liveWorkState.subscribe, readWorkingAgents);
+  // A closed folder shows that an agent in it works or has running subagents, like the desktop sidebar.
+  const folderWorkingKey = useMemo(() => {
+    if (!collapsedSectionIds.size) return "[]";
+    const working = new Set<string>(JSON.parse(workingAgentsKey));
+    const counts = new Map<string, number>();
+    let folderIds: readonly string[] = [];
+    for (const item of items) {
+      if (item.kind === "waiting" || item.kind === "unread") folderIds = [];
+      else if (item.kind === "section")
+        folderIds = [...item.ancestorIds, item.id].filter((id) => collapsedSectionIds.has(id));
+      else if (item.kind === "agent" && (working.has(item.id) || (runningBadges.get(item.id) ?? 0) > 0))
+        for (const folderId of folderIds) counts.set(folderId, (counts.get(folderId) ?? 0) + 1);
+    }
+    return JSON.stringify([...counts]);
+  }, [items, collapsedSectionIds, workingAgentsKey, runningBadges]);
+  const folderWorking = useMemo(() => new Map<string, number>(JSON.parse(folderWorkingKey)), [folderWorkingKey]);
   const folderUnread = useMemo(() => new Map<string, number>(JSON.parse(folderUnreadKey)), [folderUnreadKey]);
   const sidebarLayout = sidebar?.layout ?? null;
   const serverId = activeServer.id;
@@ -716,6 +756,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                 custom={item.custom}
                 empty={item.empty}
                 unread={folderUnread.get(item.id) ?? 0}
+                working={folderWorking.get(item.id) ?? 0}
                 depth={item.depth}
                 chatCount={item.chatCount}
                 project={item.project}

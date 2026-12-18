@@ -54,6 +54,7 @@ import type {
   AgentFolderList,
   BrowseAgentFoldersInput,
   ChooseAgentFolderInput,
+  CreateHostFolderInput,
 } from "./ipc-agent-folders";
 import type { DraftGitTextInput, GitTextDraft } from "./ipc-agent-git-text";
 import type { AgentGoal, AgentGoalInput, SetAgentGoalInput, UpdateAgentGoalInput } from "./ipc-agent-goals";
@@ -288,8 +289,11 @@ import type {
   ChannelPage,
   ChannelReadInput,
   ChannelSummary,
+  ChannelTypingInput,
   DeleteChannelMessageInput,
   SetChannelImageInput,
+  SetChannelPeopleInput,
+  TeamPerson,
 } from "./ipc-chat-channels";
 import type { ClaudeChromeSetting } from "./ipc-claude-chrome";
 import type { ClaudeCompactWindowSetting } from "./ipc-claude-compact-window";
@@ -529,6 +533,7 @@ import type {
   SignOutMcpServerInput,
   TestMcpServerInput,
 } from "./ipc-mcp-servers";
+import type { MemoryUsage, MemoryUsageReport, ReadMemoryUsageInput } from "./ipc-memory-usage";
 import type { PinnedMessagesSnapshot, SetMessagePinnedInput } from "./ipc-message-pins";
 import type {
   AddMessagingOrchestratorInput,
@@ -1743,6 +1748,10 @@ export const IPC_ENDPOINTS = {
     deleteChannel: scopedRequest<string, void>()("agent:channels:delete"),
     deleteChannelMessage: scopedRequest<DeleteChannelMessageInput, void>()("agent:channels:delete-message"),
     setChannelImage: scopedRequest<SetChannelImageInput, Channel>()("agent:channels:set-image"),
+    setChannelPeople: scopedRequest<SetChannelPeopleInput, { channelId: string; revision: number }>()(
+      "agent:channels:set-people",
+    ),
+    channelTyping: scopedRequest<ChannelTypingInput, void>()("agent:channels:typing"),
     clearChannelContext: scopedRequest<string, void>()("agent:channels:clear-context"),
     deleteChannelHistory: scopedRequest<string, void>()("agent:channels:delete-history"),
     compactChannelContext: scopedRequest<string, void>()("agent:channels:compact-context"),
@@ -2017,6 +2026,7 @@ export const IPC_ENDPOINTS = {
     addAgentExclusion: scopedRequest<AgentFolderInput, AgentExclusionChange>()("agent:folders:exclusions:add"),
     removeAgentExclusion: scopedRequest<AgentFolderInput, AgentExclusionChange>()("agent:folders:exclusions:remove"),
     browseAgentFolders: scopedRequest<BrowseAgentFoldersInput, AgentFolderBrowse>()("agent:folders:browse"),
+    createHostFolder: scopedRequest<CreateHostFolderInput, AgentFolderBrowse>()("agent:folders:create"),
   },
   agentInstructions: {
     readAgentInstructions: scopedRequest<string, AgentInstructionsFile>()("agent:instructions:read"),
@@ -2096,6 +2106,7 @@ export const IPC_ENDPOINTS = {
     getPresenceFor: request<string, TeamPresenceSnapshot>()("servers:get-presence-for"),
     refreshIdentity: request<string, ServerSummary>()("servers:refresh-identity"),
     listMembers: request<string, TeamMemberSummary[]>()("servers:list-members"),
+    listPeople: request<string, TeamPerson[]>()("servers:list-people"),
     updateMember: scopedRequest<UpdateTeamMemberInput, TeamMemberSummary, "required">()("servers:update-member"),
     removeMember: scopedRequest<string, void, "required">()("servers:remove-member"),
     listInvites: request<string, TeamInviteSummary[]>()("servers:list-invites"),
@@ -2422,6 +2433,10 @@ export const IPC_ENDPOINTS = {
     setSettings: scopedRequest<HostBorrowSettings, HostBorrowOverview, "required">()("host-borrow:set-settings"),
     stopAll: scopedQuery<HostBorrowStopResult, "required">()("host-borrow:stop-all"),
   },
+  memoryUsage: {
+    read: request<ReadMemoryUsageInput, MemoryUsage>()("memory-usage:read"),
+    report: request<undefined, MemoryUsageReport>()("memory-usage:report"),
+  },
 } as const;
 
 export type IpcEndpoints = typeof IPC_ENDPOINTS;
@@ -2503,6 +2518,7 @@ export const IPC_GROUP_PATHS = {
   projectScripts: "projectScripts",
   claudeSettings: "claudeSettings",
   hostBorrow: "hostBorrow",
+  memoryUsage: "memoryUsage",
 } as const satisfies { readonly [Group in keyof IpcEndpoints]: string | null };
 
 export type IpcGroupName = keyof IpcEndpoints;

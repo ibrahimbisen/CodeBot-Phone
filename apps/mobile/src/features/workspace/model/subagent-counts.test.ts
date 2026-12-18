@@ -8,6 +8,9 @@ describe("agentBadgeCount", () => {
   test("counts the loaded subagents when the host gives no number", () => {
     expect(agentBadgeCount(null, 4, 1)).toBe(5);
   });
+  test("shows nothing when the host reports zero subagents and no thread runs", () => {
+    expect(agentBadgeCount(0, 0, 0)).toBeUndefined();
+  });
   test("shows only threads without a subagent turn", () => {
     expect(agentBadgeCount(undefined, 0, 2)).toBe(2);
     expect(agentBadgeCount(undefined, 0, 0)).toBeUndefined();

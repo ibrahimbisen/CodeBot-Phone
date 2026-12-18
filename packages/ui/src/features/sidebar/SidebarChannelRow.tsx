@@ -17,6 +17,7 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
     dragOffset,
     draggedChatId,
     endChatDragging,
+    chatDropPlacement,
     chatsDraggable,
     props,
     sidebarClickIsSuppressed,
@@ -71,6 +72,8 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
         <span class="agent-row-avatar">
           <ChannelAvatar
             members={rowProps.channel.members}
+            people={rowProps.channel.people}
+            profiles={props.channelPeople}
             agents={props.agents}
             layout="cluster"
             icon={rowProps.channel.icon}
@@ -122,6 +125,8 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
         {
           "sidebar-agent-item-dragging": draggedChatId() === rowProps.channel.id,
           "sidebar-drag-shifting": dragOffset(rowProps.channel.id).y !== 0,
+          "sidebar-drop-line-before": chatDropPlacement(rowProps.channel.id) === "before",
+          "sidebar-drop-line-after": chatDropPlacement(rowProps.channel.id) === "after",
         },
       ]}
       style={`--sidebar-drag-y: ${dragOffset(rowProps.channel.id).y}px;`}

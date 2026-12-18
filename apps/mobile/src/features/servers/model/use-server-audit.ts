@@ -28,6 +28,9 @@ export function auditCategory(change: ServerAuditChange): Exclude<AuditFilter, "
       return "members";
     case "agent-level":
       return "agents";
+    case "chat-person-added":
+    case "chat-person-removed":
+      return "members";
     default:
       return "roles";
   }
@@ -88,6 +91,10 @@ export function auditLine(entry: ServerAuditEntry, t: MobileText["t"]): AuditPar
           role: show(change.role ? name(change.role) : key(t("mobile.server.roles.everyone"))),
           change: step(level(change.from), level(change.to)),
         });
+      // The mobile catalog has no text for a person added to or removed from a group chat yet, so the row stays empty.
+      case "chat-person-added":
+      case "chat-person-removed":
+        return "";
     }
   })();
   return line
