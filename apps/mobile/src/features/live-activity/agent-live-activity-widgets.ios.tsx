@@ -6,9 +6,9 @@ import {
   background,
   buttonStyle,
   clipShape,
+  fixedSize,
   font,
   foregroundStyle,
-  fixedSize,
   frame,
   layoutPriority,
   lineLimit,
@@ -19,7 +19,15 @@ import {
   shapes,
   widgetURL,
 } from "@expo/ui/swift-ui/modifiers";
-import { FilterMode, ImageFormat, MipmapMode, Skia } from "@shopify/react-native-skia";
+import {
+  FilterMode,
+  ImageFormat,
+  MipmapMode,
+  PaintStyle,
+  Skia,
+  StrokeCap,
+  StrokeJoin,
+} from "@shopify/react-native-skia";
 import { Directory, File, Paths } from "expo-file-system";
 import {
   LiveActivity,
@@ -35,7 +43,8 @@ import type { AgentLiveActivityLoader, AgentLiveActivityNative } from "./agent-l
 import { openSealedLiveActivity } from "./model/live-activity-open";
 import type { LiveActivityInstance } from "./model/live-activity-sync";
 
-type AgentLiveActivityLayoutProps = AgentLiveActivityProps & { dir: string };
+/** `robot`: the pictures of the robot icon are in `dir`. */
+type AgentLiveActivityLayoutProps = AgentLiveActivityProps & { dir: string; robot: boolean };
 
 function agentLiveActivityLayout(
   props: AgentLiveActivityLayoutProps,
@@ -66,6 +75,16 @@ function agentLiveActivityLayout(
       <Image key={key} systemName={props.symbol} color={tint} size={size * 0.7} />
     );
   const avatar = (size: number) => photo(props.avatar, size);
+  /** The robot of the agent list in the app: the running subagents. SF Symbols has no robot. */
+  const robot = (size: number, dark: boolean) =>
+    props.robot ? (
+      <Image
+        uiImage={`${props.dir}icon-robot-${dark ? "dark" : "light"}.png`}
+        modifiers={[resizable(), frame({ width: size, height: size })]}
+      />
+    ) : (
+      <Image systemName="arrow.triangle.branch" size={size * 0.85} color={dark ? "#42A0FF" : "#5B52DF"} />
+    );
   const waitSymbol =
     props.mode === "question"
       ? "questionmark"
@@ -170,8 +189,12 @@ function agentLiveActivityLayout(
               servers: sum(hidden.map((computer) => computer.serverCount)) + (props.computersMoreServers ?? 0),
             }
           : null;
-      const headed = groups.map((computer) => computer.name !== "" || computer.servers.length > 0 || computer.agentCount > computer.agents.length);
-      const budget = (island ? 108 : 142) - sum(headed.map((has) => (has ? 18 : 0))) - (groups.length - 1) * 6 - (footer ? 18 : 0);
+      const headed = groups.map(
+        (computer) =>
+          computer.name !== "" || computer.servers.length > 0 || computer.agentCount > computer.agents.length,
+      );
+      const budget =
+        (island ? 108 : 142) - sum(headed.map((has) => (has ? 18 : 0))) - (groups.length - 1) * 6 - (footer ? 18 : 0);
       const rowHeight = island ? 22 : 24;
       let left = Math.max(0, Math.floor(budget / rowHeight));
       const shown = groups.map(() => 0);
@@ -200,14 +223,38 @@ function agentLiveActivityLayout(
             <HStack spacing={6} modifiers={[frame({ height: 18 })]}>
               {computer.name !== "" ? <Image systemName={symbolOf(computer.name)} size={15} color={c.muted} /> : null}
               {computer.name !== "" ? (
-                <Text modifiers={[font({ size: 13, weight: "semibold" }), foregroundStyle(c.muted), lineLimit(1), layoutPriority(2)]}>
+                <Text
+                  modifiers={[
+                    font({ size: 13, weight: "semibold" }),
+                    foregroundStyle(c.muted),
+                    lineLimit(1),
+                    layoutPriority(2),
+                  ]}
+                >
                   {computer.name}
                 </Text>
               ) : null}
               {hiddenAgents > 0 ? (
-                <Text modifiers={[font({ size: 12, weight: "medium" }), foregroundStyle(c.dim), lineLimit(1), layoutPriority(1)]}>
+                <Text
+                  modifiers={[
+                    font({ size: 12, weight: "medium" }),
+                    foregroundStyle(c.dim),
+                    lineLimit(1),
+                    layoutPriority(1),
+                  ]}
+                >
                   {`+${noun(hiddenAgents, "agent", "agents")}`}
                 </Text>
+              ) : null}
+              {computer.agentCount > 1 && computer.subagentCount > 0 ? (
+                <HStack spacing={3} modifiers={[fixedSize({ horizontal: true })]}>
+                  {robot(13, island || dark)}
+                  <Text
+                    modifiers={[font({ size: 12, weight: "semibold" }), monospacedDigit(), foregroundStyle(c.muted)]}
+                  >
+                    {String(computer.subagentCount)}
+                  </Text>
+                </HStack>
               ) : null}
               <Spacer />
               <HStack spacing={9}>
@@ -216,9 +263,13 @@ function agentLiveActivityLayout(
                     <Image
                       systemName="circle.fill"
                       size={6}
-                      color={server.status === "failed" ? c.failed : server.status === "starting" ? c.starting : c.running}
+                      color={
+                        server.status === "failed" ? c.failed : server.status === "starting" ? c.starting : c.running
+                      }
                     />
-                    <Text modifiers={[font({ size: 12, weight: "semibold" }), foregroundStyle(c.primary), lineLimit(1)]}>
+                    <Text
+                      modifiers={[font({ size: 12, weight: "semibold" }), foregroundStyle(c.primary), lineLimit(1)]}
+                    >
                       {server.name}
                     </Text>
                     {total <= 2 && server.port > 0 ? (
@@ -235,13 +286,19 @@ function agentLiveActivityLayout(
                   </HStack>
                 ))}
                 {hiddenServers > 0 ? (
-                  <Text modifiers={[font({ size: 12, weight: "semibold" }), foregroundStyle(c.muted)]}>{`+${hiddenServers}`}</Text>
+                  <Text
+                    modifiers={[font({ size: 12, weight: "semibold" }), foregroundStyle(c.muted)]}
+                  >{`+${hiddenServers}`}</Text>
                 ) : null}
               </HStack>
             </HStack>
           ) : null}
           {computer.agents.slice(0, rows).map((agent, index) => (
-            <Link key={`${index}:${agent.id}`} destination={agentUrl(computer.id, agent.id)} modifiers={[buttonStyle("plain")]}>
+            <Link
+              key={`${index}:${agent.id}`}
+              destination={agentUrl(computer.id, agent.id)}
+              modifiers={[buttonStyle("plain")]}
+            >
               <HStack spacing={8} modifiers={[frame({ height: island ? 22 : 24 })]}>
                 {photo(agent.avatar, island ? 20 : 22)}
                 <Text
@@ -255,15 +312,26 @@ function agentLiveActivityLayout(
                   {agent.name}
                 </Text>
                 <Text
-                  modifiers={[font({ size: island ? 12.5 : 13 }), foregroundStyle(c.muted), lineLimit(1), privacySensitive()]}
+                  modifiers={[
+                    font({ size: island ? 12.5 : 13 }),
+                    foregroundStyle(c.muted),
+                    lineLimit(1),
+                    privacySensitive(),
+                  ]}
                 >
                   {agent.task}
                 </Text>
                 <Spacer />
                 {agent.subagents > 0 ? (
-                  <HStack spacing={2}>
-                    <Image systemName="arrow.triangle.branch" size={11} color={c.accent} />
-                    <Text modifiers={[font({ size: 12, weight: "semibold" }), foregroundStyle(c.secondary)]}>
+                  <HStack spacing={3} modifiers={[fixedSize({ horizontal: true })]}>
+                    {robot(15, island || dark)}
+                    <Text
+                      modifiers={[
+                        font({ size: 13, weight: "semibold" }),
+                        monospacedDigit(),
+                        foregroundStyle(c.primary),
+                      ]}
+                    >
                       {String(agent.subagents)}
                     </Text>
                   </HStack>
@@ -298,7 +366,11 @@ function agentLiveActivityLayout(
           parts.push(
             <HStack
               key={`line:${index}`}
-              modifiers={[frame({ maxWidth: 10_000, minHeight: 0.5, maxHeight: 0.5 }), background(c.hairline), padding({ vertical: 3 })]}
+              modifiers={[
+                frame({ maxWidth: 10_000, minHeight: 0.5, maxHeight: 0.5 }),
+                background(c.hairline),
+                padding({ vertical: 3 }),
+              ]}
             >
               <Spacer />
             </HStack>,
@@ -308,7 +380,15 @@ function agentLiveActivityLayout(
       });
       if (footer) {
         parts.push(
-          <Text key="footer" modifiers={[font({ size: 12, weight: "semibold" }), foregroundStyle(c.muted), lineLimit(1), frame({ height: 18 })]}>
+          <Text
+            key="footer"
+            modifiers={[
+              font({ size: 12, weight: "semibold" }),
+              foregroundStyle(c.muted),
+              lineLimit(1),
+              frame({ height: 18 }),
+            ]}
+          >
             {`+${noun(footer.computers, "more computer", "more computers")}, ${noun(footer.agents, "agent", "agents")}, ${noun(footer.servers, "server", "servers")}`}
           </Text>,
         );
@@ -323,9 +403,15 @@ function agentLiveActivityLayout(
           {noun(agentTotal, "agent", "agents")}
         </Text>
         {subagentTotal > 0 ? (
-          <HStack spacing={2}>
-            <Image systemName="arrow.triangle.branch" size={11} color={palettes.dark.accent} />
-            <Text modifiers={[font({ size: 12.5, weight: "semibold" }), foregroundStyle(palettes.dark.secondary), lineLimit(1)]}>
+          <HStack spacing={3}>
+            {robot(15, true)}
+            <Text
+              modifiers={[
+                font({ size: 13.5, weight: "semibold" }),
+                foregroundStyle(palettes.dark.secondary),
+                lineLimit(1),
+              ]}
+            >
               {String(subagentTotal)}
             </Text>
           </HStack>
@@ -346,7 +432,11 @@ function agentLiveActivityLayout(
       <VStack
         alignment="leading"
         spacing={0}
-        modifiers={[padding({ horizontal: 14, vertical: 8 }), activityBackgroundTint(colors.background), widgetURL(props.tapUrl)]}
+        modifiers={[
+          padding({ horizontal: 14, vertical: 8 }),
+          activityBackgroundTint(colors.background),
+          widgetURL(props.tapUrl),
+        ]}
       >
         {groups(false)}
       </VStack>
@@ -371,17 +461,33 @@ function agentLiveActivityLayout(
           ))}
         </VStack>
       ) : (
-        <HStack modifiers={[padding({ trailing: 6 })]}>
+        <HStack spacing={3} modifiers={[padding({ trailing: 6 })]}>
           <Text modifiers={[font({ size: 15, weight: "semibold" }), foregroundStyle("#FFFFFF"), lineLimit(1)]}>
             {String(agentTotal)}
           </Text>
+          {subagentTotal > 0 ? robot(13, true) : null}
+          {subagentTotal > 0 ? (
+            <Text
+              modifiers={[
+                font({ size: 13, weight: "semibold" }),
+                foregroundStyle(palettes.dark.secondary),
+                lineLimit(1),
+              ]}
+            >
+              {String(subagentTotal)}
+            </Text>
+          ) : null}
         </HStack>
       ),
       minimal: <HStack modifiers={[widgetURL(props.tapUrl)]}>{islandAvatar(22)}</HStack>,
       expandedLeading: lead,
       expandedTrailing: trail,
       expandedBottom: (
-        <VStack alignment="leading" spacing={0} modifiers={[padding({ horizontal: 12, bottom: 8 }), widgetURL(props.tapUrl)]}>
+        <VStack
+          alignment="leading"
+          spacing={0}
+          modifiers={[padding({ horizontal: 12, bottom: 8 }), widgetURL(props.tapUrl)]}
+        >
           {groups(true)}
         </VStack>
       ),
@@ -427,6 +533,20 @@ function agentLiveActivityLayout(
       <Text modifiers={[font({ size: 14, weight: "semibold" }), foregroundStyle(color), lineLimit(1)]}>{label}</Text>
     </HStack>
   );
+  /** An old summary does not say "2 agents working": it says when it was true. */
+  const title = (size: number) =>
+    stale && props.computers && props.updatedAt ? (
+      <HStack spacing={4}>
+        <Text modifiers={[font({ size, weight: "semibold" }), lineLimit(1)]}>Last update</Text>
+        <Text
+          date={new Date(props.updatedAt * 1000)}
+          dateStyle="time"
+          modifiers={[font({ size, weight: "semibold" }), lineLimit(1)]}
+        />
+      </HStack>
+    ) : (
+      <Text modifiers={[font({ size, weight: "semibold" }), lineLimit(1), privacySensitive()]}>{props.title}</Text>
+    );
   const text = (
     <VStack alignment="leading" spacing={3}>
       {rows.length > 1 ? (
@@ -443,9 +563,7 @@ function agentLiveActivityLayout(
         ))
       ) : (
         <VStack alignment="leading" spacing={2}>
-          <Text modifiers={[font({ size: 16, weight: "semibold" }), lineLimit(1), privacySensitive()]}>
-            {props.title}
-          </Text>
+          {title(16)}
           <Text
             markdownEnabled={!stale && props.detailMarkdown === true}
             modifiers={[
@@ -544,9 +662,7 @@ function agentLiveActivityLayout(
           <HStack alignment="top" spacing={10}>
             {avatar(40)}
             <VStack alignment="leading" spacing={1}>
-              <Text modifiers={[font({ size: 15, weight: "semibold" }), lineLimit(1), privacySensitive()]}>
-                {props.title}
-              </Text>
+              {title(15)}
               <Text
                 markdownEnabled={!stale && props.detailMarkdown === true}
                 modifiers={[font({ size: 13 }), foregroundStyle(secondary), lineLimit(2), privacySensitive()]}
@@ -610,6 +726,40 @@ const AVATAR_PREFIX = "avatar-";
 const AVATAR_PIXELS = 132;
 const AVATAR_EXTENSIONS: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
 const STYLE_FILE = "plush-style.txt";
+/** The `bot` icon of lucide, as `AgentRunningBadge` shows it, on a grid of 24. */
+const ROBOT_PATH =
+  "M12 8V4H8M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM2 14h2M20 14h2M15 13v2M9 13v2";
+const ROBOT_PIXELS = 72;
+const ROBOT_COLORS = { dark: "#42A0FF", light: "#5B52DF" } as const;
+
+/** Draws the robot icon into the shared folder of the widget. */
+function saveRobot(directory: string): boolean {
+  try {
+    const path = Skia.Path.MakeFromSVGString(ROBOT_PATH);
+    if (!path) return false;
+    for (const [name, color] of Object.entries(ROBOT_COLORS)) {
+      const file = new File(directory, `icon-robot-${name}.png`);
+      if (file.exists) continue;
+      const surface = Skia.Surface.Make(ROBOT_PIXELS, ROBOT_PIXELS);
+      if (!surface) return false;
+      const paint = Skia.Paint();
+      paint.setAntiAlias(true);
+      paint.setStyle(PaintStyle.Stroke);
+      paint.setStrokeWidth(2);
+      paint.setStrokeCap(StrokeCap.Round);
+      paint.setStrokeJoin(StrokeJoin.Round);
+      paint.setColor(Skia.Color(color));
+      const canvas = surface.getCanvas();
+      canvas.scale(ROBOT_PIXELS / 24, ROBOT_PIXELS / 24);
+      canvas.drawPath(path, paint);
+      surface.flush();
+      file.writeSync(surface.makeImageSnapshot().encodeToBase64(ImageFormat.PNG), { encoding: "base64" });
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function fittedAvatar(data: string, extension: string): { data: string; extension: string } | null {
   const image = Skia.Image.MakeImageFromEncoded(Skia.Data.fromBase64(data));
@@ -648,6 +798,7 @@ function removeOldAvatars(directory: string): void {
 
 function composeLayout(constants: {
   dir: string;
+  robot: boolean;
   seal: string;
   tag: string;
   fallback: AgentLiveActivityProps | null;
@@ -666,7 +817,7 @@ function composeLayout(constants: {
       shown = opened || c.fallback || {};
       if (!opened) context = Object.assign({}, environment, { isStale: true });
     }
-    return layout(Object.assign({}, shown, { dir: c.dir }), context);
+    return layout(Object.assign({}, shown, { dir: c.dir, robot: c.robot }), context);
   };
 })()`;
 }
@@ -690,6 +841,11 @@ function savedStart(id: string): number | null {
   }
 }
 
+/** The time of this state, for the view of an activity that is out of date. */
+function dated(props: AgentLiveActivityProps): AgentLiveActivityProps {
+  return { ...props, updatedAt: Math.floor(Date.now() / 1000) };
+}
+
 function toInstance(
   activity: LiveActivity,
   startedAt: number | null,
@@ -698,7 +854,7 @@ function toInstance(
   return {
     startedAt,
     isActive: () => activeIds()?.has(activity.getId()) ?? true,
-    update: (props, staleDate) => activity.update(props, staleDate),
+    update: (props, staleDate) => activity.update(dated(props), staleDate),
     end: (dismissalPolicy) => activity.end(dismissalPolicy),
     watchPushToken(receive) {
       let stopped = false;
@@ -723,9 +879,10 @@ export const agentLiveActivity: AgentLiveActivityLoader = () => {
   if (native) return native;
   const dir = widgetsDirectory ?? "";
   if (widgetsDirectory) removeOldAvatars(widgetsDirectory);
+  const robot = widgetsDirectory ? saveRobot(widgetsDirectory) : false;
   let factory = new ExpoWidgetsModule.LiveActivityFactory(
     ACTIVITY_NAME,
-    composeLayout({ dir, seal: "", tag: "", fallback: null }),
+    composeLayout({ dir, robot, seal: "", tag: "", fallback: null }),
   );
   let layoutKeys = "";
   const activeIds = (): ReadonlySet<string> | null => {
@@ -738,7 +895,7 @@ export const agentLiveActivity: AgentLiveActivityLoader = () => {
   native = {
     starter: {
       start: (props, staleDate) => {
-        const activity = new LiveActivity(factory.start(JSON.stringify(props), undefined, staleDate?.getTime()));
+        const activity = new LiveActivity(factory.start(JSON.stringify(dated(props)), undefined, staleDate?.getTime()));
         const startedAt = Date.now();
         rememberStart(activity.getId(), startedAt);
         return toInstance(activity, startedAt, activeIds);
@@ -755,7 +912,7 @@ export const agentLiveActivity: AgentLiveActivityLoader = () => {
       layoutKeys = next;
       factory = new ExpoWidgetsModule.LiveActivityFactory(
         ACTIVITY_NAME,
-        composeLayout({ dir, seal: keys?.seal ?? "", tag: keys?.tag ?? "", fallback }),
+        composeLayout({ dir, robot, seal: keys?.seal ?? "", tag: keys?.tag ?? "", fallback }),
       );
     },
     saveAvatar(name, dataUrl) {
