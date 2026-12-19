@@ -16,6 +16,10 @@ const LABELS = {
   error: "mobile.workspace.status.error",
 } as const satisfies Record<MobileServerState, MobileTextKey>;
 
+/** English only for now: the shared message catalog is a copy of the Mac app repository. */
+export const HOST_ASLEEP_TITLE = "Your computer is asleep or offline";
+export const HOST_ASLEEP_DETAIL = "CodeBot connects when it wakes up.";
+
 export function showsOnline(server: Pick<MobileServer, "state" | "resuming"> | undefined): boolean {
   return server?.state === "online" || server?.resuming === true;
 }
@@ -50,6 +54,7 @@ export function applyServerRecovery(
     connectionMessage: remoteRecoveryMessage(status, failure),
     connectionFailure: status.phase === "online" ? null : details,
     recoveryStatus: status,
+    hostOffline: status.phase === "online" ? false : server.hostOffline,
     resuming: resuming && state !== "online",
     initialConnectionPending: server.initialConnectionPending && state === "connecting",
   };
@@ -63,6 +68,7 @@ export function sameServerRecovery(server: MobileServer, next: MobileServer): bo
     previous?.attempt === status?.attempt &&
     server.state === next.state &&
     server.resuming === next.resuming &&
+    server.hostOffline === next.hostOffline &&
     server.initialConnectionPending === next.initialConnectionPending &&
     server.connectionFailure?.message === next.connectionFailure?.message &&
     server.connectionFailure?.reference === next.connectionFailure?.reference

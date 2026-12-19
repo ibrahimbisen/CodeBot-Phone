@@ -7,6 +7,8 @@ import { AnimatedCounter } from "@/features/workspace/components/connection-coun
 import { ConnectionStatusReveal } from "@/features/workspace/components/connection-status-reveal";
 import { useLiveServerRecovery } from "@/features/workspace/context/server-recovery-countdown";
 import {
+  HOST_ASLEEP_DETAIL,
+  HOST_ASLEEP_TITLE,
   recoveryAttempt,
   recoveryCountdown,
   serverStatusLabel,
@@ -20,11 +22,18 @@ function ConnectionStatusText({ server: shown, note }: { server: MobileServer; n
   const server = useLiveServerRecovery(shown);
   const recovery = server.recoveryStatus;
   const reconnecting = recovery && recovery.phase !== "online" && recovery.phase !== "suspended";
-  const title = reconnecting ? t("mobile.workspace.status.reconnecting") : serverStatusLabel(server, t);
-  const detail = reconnecting
+  const asleep = reconnecting && server.hostOffline === true;
+  const title = asleep
+    ? HOST_ASLEEP_TITLE
+    : reconnecting
+      ? t("mobile.workspace.status.reconnecting")
+      : serverStatusLabel(server, t);
+  const detail = asleep
+    ? HOST_ASLEEP_DETAIL
+    : reconnecting
     ? t("mobile.workspace.status.attempt", { attempt: recoveryAttempt(recovery), limit: REMOTE_RETRY_LIMIT })
     : server.connectionMessage && sourceText(server.connectionMessage);
-  const remainingSeconds = reconnecting ? recoveryCountdown(recovery) : null;
+  const remainingSeconds = reconnecting && !asleep ? recoveryCountdown(recovery) : null;
 
   return (
     <View
@@ -48,9 +57,9 @@ function ConnectionStatusText({ server: shown, note }: { server: MobileServer; n
           numberOfLines={1}
           maxFontSizeMultiplier={1.2}
         >
-          {reconnecting ? `${title} · ` : detail ? `${title} · ${detail}` : title}
+          {reconnecting && !asleep ? `${title} · ` : detail ? `${title} · ${detail}` : title}
         </Typography.Paragraph>
-        {reconnecting ? (
+        {reconnecting && !asleep ? (
           <>
             <AnimatedCounter value={String(recoveryAttempt(recovery))} />
             <Typography.Paragraph type="body-xs" className="text-text-secondary" maxFontSizeMultiplier={1.2}>

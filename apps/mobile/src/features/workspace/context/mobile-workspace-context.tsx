@@ -1556,6 +1556,13 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const handleServerUnavailable = useCallback((hostId: string) => {
     if (hostId === activeServerIdRef.current) setHold(null);
   }, []);
+  const handleHostOffline = useCallback((hostId: string) => {
+    setServers((current) =>
+      current.some((server) => server.id === hostId && !server.hostOffline)
+        ? current.map((server) => (server.id === hostId ? { ...server, hostOffline: true } : server))
+        : current,
+    );
+  }, []);
   const wakeReconnect = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(wakeReconnect.current), []);
   const limitFirstConnection = useCallback((hostId: string) => {
@@ -2998,6 +3005,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
               onMembershipChanged={refreshMemberships}
               onTeamEvent={handleTeamEvent}
               onUnavailable={handleServerUnavailable}
+              onHostOffline={handleHostOffline}
             />
           ))}
         </View>

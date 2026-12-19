@@ -60,6 +60,7 @@ interface Props {
   onMembershipChanged?(): Promise<void>;
   onTeamEvent(hostId: string, event: RemoteTeamEvent): void;
   onUnavailable?(hostId: string): void;
+  onHostOffline?(hostId: string): void;
 }
 
 export const ServerConnection = memo(function ServerConnection({
@@ -74,9 +75,12 @@ export const ServerConnection = memo(function ServerConnection({
   onTeamEvent,
   onMembershipChanged,
   onUnavailable,
+  onHostOffline,
 }: Props) {
   const onUnavailableRef = useRef(onUnavailable);
   onUnavailableRef.current = onUnavailable;
+  const onHostOfflineRef = useRef(onHostOffline);
+  onHostOfflineRef.current = onHostOffline;
   const [client, setClient] = useState<RemoteTeamTransportRef | null>(null);
   const controller = useRef<ReturnType<typeof createRemoteConnectionRecovery> | null>(null);
   const activeRef = useRef(active);
@@ -138,7 +142,10 @@ export const ServerConnection = memo(function ServerConnection({
         "connection",
         `${hostId} ${update.state}${update.code ? ` (${update.code})` : ""}${update.message ? `: ${update.message}` : ""}${update.reference ? ` [${update.reference}]` : ""}${update.hostOffline ? ", host not on Signal" : ""}${update.resync ? ", resync" : ""}`,
       );
-      if (update.hostOffline && activeRef.current) onUnavailableRef.current?.(hostId);
+      if (update.hostOffline && activeRef.current) {
+        onUnavailableRef.current?.(hostId);
+        onHostOfflineRef.current?.(hostId);
+      }
       if (update.state === "online" && update.lostAfterMs !== undefined) lostAfterMs.current = update.lostAfterMs;
       if (update.state === "offline") {
         if (update.code === "session_revoked") {
