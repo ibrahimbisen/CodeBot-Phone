@@ -13,7 +13,7 @@ export const messages = defineMessages("settings", {
     "Show the blurred desktop behind the window. Websites and menus then use the app theme.",
   "settings.interfaceSize.title": "Interface size",
   "settings.interfaceSize.description": "The size of text and controls in CodeBot.",
-  "settings.agentRowSize.description": "The height of each agent in the sidebar. Large also shows the last message.",
+  "settings.agentRowSize.description": "What each chat in the sidebar shows.",
   "settings.interfaceFont.title": "Interface font",
   "settings.interfaceFont.description": "The font of menus, chats and settings.",
   "settings.interfaceFont.default": "Default (Inter)",
@@ -100,6 +100,9 @@ export const messages = defineMessages("settings", {
   "settings.keepAwakeOnBattery.title": "Also on battery",
   "settings.keepAwakeOnBattery.description":
     "Keep the computer awake on battery power too. The battery runs down faster.",
+  "settings.keepAwakeLidClosed.title": "Keep working with the lid closed",
+  "settings.keepAwakeLidClosed.description":
+    "Only while charging. The Mac stays warm: do not put it in a bag. macOS asks for your password when you turn this on. Turning it off removes the helper.",
   "settings.restoreWorkspace.title": "Restore the last workspace on launch",
   "settings.restoreWorkspace.description": "Open the workspace and tasks from your previous session.",
   "settings.quitGuard.title": "Warn before quitting (⌘Q)",
@@ -335,6 +338,7 @@ export const messages = defineMessages("settings", {
   "settings.tab.updates.description": "Keep CodeBot current on this computer.",
   "settings.tab.appearance.description": "Choose the theme, colors, language and fonts.",
   "settings.tab.appBehavior.description": "Choose how CodeBot starts and runs on this computer.",
+  "settings.appearance.sidebarTitle": "Sidebar",
   "settings.appearance.colorsTitle": "Colors",
   "settings.appearance.textTitle": "Language and text",
   "settings.appBehavior.usageTitle": "Usage",

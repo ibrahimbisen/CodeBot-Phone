@@ -95,6 +95,7 @@ import { CHAT_COLORS_CAPABILITY } from "./chat-colors-v1";
 import { CHAT_EMAIL_INVITES_CAPABILITY } from "./chat-email-invites-v1";
 import { CHAT_GUEST_VIEW_CAPABILITY, CHAT_GUESTS_CAPABILITY } from "./chat-guests-v1";
 import { CHAT_HISTORY_CAPABILITY } from "./chat-history-v1";
+import { CHAT_INVITATIONS_CAPABILITY } from "./chat-invitations-v1";
 import { CLAUDE_API_KEY_CAPABILITY } from "./claude-api-key-v1";
 import { CLAUDE_CHROME_CAPABILITY } from "./claude-chrome-v1";
 import { CLAUDE_COMPACT_WINDOW_CAPABILITY } from "./claude-compact-window-v1";
@@ -288,6 +289,7 @@ import { VAULT_V3_CAPABILITY } from "./vault-v3";
 import { VAULT_V4_CAPABILITY } from "./vault-v4";
 import { VELM_CAPABILITY } from "./velm-v1";
 import { TEAM_VIDEO_GENERATION_CAPABILITY } from "./video-generation-v1";
+import { VISITING_AGENTS_CAPABILITY } from "./visiting-agents-v1";
 import { VOICE_TRANSCRIPTION_CAPABILITY } from "./voice-transcription-v1";
 import { WEBHOOK_AGENT_SECRET_CAPABILITY } from "./webhook-agent-secret-v1";
 import { WEBHOOK_SENDER_SECRET_CAPABILITY } from "./webhook-sender-secret-v1";
@@ -950,6 +952,8 @@ const TEAM_CAPABILITY_REGISTRY = [
   [CHAT_EMAIL_INVITES_CAPABILITY, V10],
   [CHAT_GUESTS_CAPABILITY, V10],
   [CHAT_GUEST_VIEW_CAPABILITY, V10],
+  [CHAT_INVITATIONS_CAPABILITY, V10],
+  [VISITING_AGENTS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

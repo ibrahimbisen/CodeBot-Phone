@@ -62,6 +62,7 @@ import { CHAT_COLORS_CODECS } from "./chat-colors-v1";
 import { CHAT_EMAIL_INVITES_CODECS } from "./chat-email-invites-v1";
 import { CHAT_GUESTS_CODECS } from "./chat-guests-v1";
 import { CHAT_HISTORY_CODECS } from "./chat-history-v1";
+import { CHAT_INVITATIONS_CODECS } from "./chat-invitations-v1";
 import { CLAUDE_CHROME_CODECS } from "./claude-chrome-v1";
 import { CLAUDE_COMPACT_WINDOW_CODECS } from "./claude-compact-window-v1";
 import { CLAUDE_USER_SETUP_CODECS } from "./claude-user-setup-v1";
@@ -190,6 +191,7 @@ import { VAULT_V2_CODECS } from "./vault-v2";
 import { VAULT_V3_CODECS } from "./vault-v3";
 import { VAULT_V4_CODECS } from "./vault-v4";
 import { VELM_CODECS } from "./velm-v1";
+import { VISITING_AGENTS_CODECS } from "./visiting-agents-v1";
 import { VOICE_TRANSCRIPTION_CODECS } from "./voice-transcription-v1";
 import { WEBHOOK_AGENT_SECRET_CODECS } from "./webhook-agent-secret-v1";
 import { WEBHOOK_SENDER_SECRET_CODECS } from "./webhook-sender-secret-v1";
@@ -429,6 +431,8 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...GROUP_CHAT_CODECS,
   ...CHAT_EMAIL_INVITES_CODECS,
   ...CHAT_GUESTS_CODECS,
+  ...CHAT_INVITATIONS_CODECS,
+  ...VISITING_AGENTS_CODECS,
   ...SLASH_COMMANDS_CODECS,
   ...EXPLORER_CODECS,
   ...REPLIES_CODECS,

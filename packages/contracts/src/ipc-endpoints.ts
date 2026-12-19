@@ -3,6 +3,21 @@ import type { AppAppearancePreference, SetAppAppearancePreferenceInput } from ".
 import type { AppInterfaceSizePreference, SetAppInterfaceSizePreferenceInput } from "./app-interface-size";
 import type { AppLanguagePreference, SetAppLanguagePreferenceInput } from "./app-language";
 import type { AppLogoColorPreference, SetAppLogoColorPreferenceInput } from "./app-logo-color";
+import type {
+  AllowNewPeopleInput,
+  ChannelInvitations,
+  ChannelInvitationsInput,
+  ChatInvitationAccepted,
+  ChatInvitationAcceptInput,
+  ChatInvitationBlocks,
+  ChatInvitationDeclineInput,
+  ChatInvitationList,
+  ChatInvitationSeenInput,
+  ChatInvitationUnblockInput,
+  PeopleAccess,
+  PeopleDirectory,
+  PersonAccessInput,
+} from "./chat-invitations";
 import type { ServerClaim } from "./hosted-servers";
 import type {
   AcpRegistryEntry,
@@ -873,6 +888,7 @@ import type { AccountSession, MobileConnectedDevice, MobileConnectLink, MobileCo
 import type { AcceptedOwnerTransfer, OwnerTransfer } from "./owner-transfer";
 import type { AgentActiveQueues } from "./team-protocol/agent-active-queues-v1";
 import type { ChannelCompactAvailability } from "./team-protocol/channel-compact-availability-v1";
+import type { VisitingAgents, VisitingAgentsInput } from "./visiting-agents";
 
 declare const payloadType: unique symbol;
 declare const resultType: unique symbol;
@@ -1762,6 +1778,8 @@ export const IPC_ENDPOINTS = {
     channelTyping: scopedRequest<ChannelTypingInput, void>()("agent:channels:typing"),
     channelInvites: scopedRequest<ChannelInvitesInput, ChannelInvites>()("agent:channels:invites"),
     channelGuests: scopedRequest<ChannelGuestsInput, ChannelGuests>()("agent:channels:guests"),
+    channelInvitations: scopedRequest<ChannelInvitationsInput, ChannelInvitations>()("agent:channels:invitations"),
+    channelVisitingAgents: scopedRequest<VisitingAgentsInput, VisitingAgents>()("agent:channels:visiting"),
     serverGuests: scopedQuery<ServerGuests>()("agent:channels:server-guests"),
     chatGuestView: scopedQuery<ChatGuestView>()("agent:channels:guest-view"),
     clearChannelContext: scopedRequest<string, void>()("agent:channels:clear-context"),
@@ -2449,6 +2467,19 @@ export const IPC_ENDPOINTS = {
     setSettings: scopedRequest<HostBorrowSettings, HostBorrowOverview, "required">()("host-borrow:set-settings"),
     stopAll: scopedQuery<HostBorrowStopResult, "required">()("host-borrow:stop-all"),
   },
+  chatInvitations: {
+    directory: request<undefined, PeopleDirectory>()("people:directory"),
+    access: request<undefined, PeopleAccess>()("people:access"),
+    setAccess: request<PersonAccessInput, void>()("people:set-access"),
+    setAllowNew: request<AllowNewPeopleInput, void>()("people:set-allow-new"),
+    list: request<undefined, ChatInvitationList>()("chat-invitations:list"),
+    seen: request<ChatInvitationSeenInput, void>()("chat-invitations:seen"),
+    accept: request<ChatInvitationAcceptInput, ChatInvitationAccepted>()("chat-invitations:accept"),
+    decline: request<ChatInvitationDeclineInput, void>()("chat-invitations:decline"),
+    blocks: request<undefined, ChatInvitationBlocks>()("chat-invitations:blocks"),
+    unblock: request<ChatInvitationUnblockInput, void>()("chat-invitations:unblock"),
+    changed: event<undefined>()("chat-invitations:changed"),
+  },
   memoryUsage: {
     read: request<ReadMemoryUsageInput, MemoryUsage>()("memory-usage:read"),
     report: request<undefined, MemoryUsageReport>()("memory-usage:report"),
@@ -2473,6 +2504,7 @@ export const IPC_GROUP_PATHS = {
   leftover: "leftover",
   skills: "skills",
   slashCommands: "slashCommands",
+  chatInvitations: "chatInvitations",
   customProviders: "customProviders",
   providerDetection: "providerDetection",
   localModelServers: "localModelServers",

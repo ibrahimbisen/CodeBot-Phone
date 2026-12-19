@@ -11,6 +11,7 @@ import { messages as billing } from "./billing";
 import { messages as browser } from "./browser";
 import { messages as channel } from "./channel";
 import { messages as chat } from "./chat";
+import { messages as chatInvitations } from "./chat-invitations";
 import { messages as claudeCode } from "./claudeCode";
 import { messages as cloudSync } from "./cloudSync";
 import { messages as composer } from "./composer";
@@ -69,6 +70,7 @@ import { messages as update } from "./update";
 import { messages as usage } from "./usage";
 import { messages as vault } from "./vault";
 import { messages as velm } from "./velm";
+import { messages as visitingAgents } from "./visiting-agents";
 import { messages as webClient } from "./webClient";
 import { messages as window } from "./window";
 import { messages as workflow } from "./workflow";
@@ -117,6 +119,8 @@ export const en = {
   ...sidebar,
   ...channel,
   ...guestChat,
+  ...chatInvitations,
+  ...visitingAgents,
   ...workflow,
   ...agent,
   ...agentTemplate,

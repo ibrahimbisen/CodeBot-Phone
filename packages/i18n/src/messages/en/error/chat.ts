@@ -15,6 +15,12 @@ export const messages = defineMessages("error.chat", {
   "error.chat.inviteNotPublished": "Publish this server first. Then you can invite people.",
   "error.chat.inviteIsMember": "This person is already on the server. Pick them in the list of people.",
   "error.chat.inviteLimit": "This chat has too many open invitations. Remove one first.",
+  "error.chat.inviteDailyLimit": "You sent many invitations today. Try again tomorrow.",
+  "error.chat.inviteRateLimited": "You sent many invitations in a short time. Wait a few minutes and try again.",
+  "error.chat.inviteRefused": "This person does not want this invitation.",
+  "error.chat.invitePersonUnknown": "This person is not in your list any more. Type their full email address.",
+  "error.chat.inviteTakenBack": "This invitation was taken back.",
+  "error.chat.inviteAccountChanged": "You use another account now. Open the invitation again.",
   "error.chat.guestHostUpdate":
     "Update CodeBot on {computer} first. The app there is too old to keep a guest inside one chat, so no invitation was made.",
   "error.chat.guestAppUpdate": "Update CodeBot on this computer to open this chat. This version is too old for it.",
@@ -26,6 +32,22 @@ export const messages = defineMessages("error.chat", {
   "error.chat.guestAgentsOwner": "Only the owner of this computer can let guests ask the agents.",
   "error.chat.guestNoAgents": "Guests cannot ask the agents in this chat.",
   "error.chat.guestClosed": "You can use only this chat.",
+  "error.chat.visitingGone": "This agent is not in the chat any more.",
+  "error.chat.visitingGroup": "People can bring agents only into a group chat with people.",
+  "error.chat.visitingOwner": "Only the owner of this computer can choose who may bring agents.",
+  "error.chat.visitingRemove": "Only the owner of this agent or of this chat can remove it.",
+  "error.chat.visitingNotTrusted":
+    "The owner of this chat has not let you bring agents. Ask them to turn it on for you.",
+  "error.chat.visitingName": "This agent needs a name with letters before you can bring it.",
+  "error.chat.visitingNameTaken": "An agent with this name is already in the chat. Give your agent another name first.",
+  "error.chat.visitingLimit": "There are too many agents of other people in this chat. Remove one first.",
+  "error.chat.visitingTwice": "This agent is already in the chat.",
+  "error.chat.visitingOwnChat": "This is your own chat. Add your agent in the chat settings.",
+  "error.chat.visitingProvider": "Only agents that use Claude or Codex can visit a chat.",
+  "error.chat.visitingCodexInstructions":
+    "Codex on this computer has a global AGENTS.md file. Its text could reach the chat, so this agent cannot visit it.",
+  "error.chat.visitingHostUpdate":
+    "The computer of this chat needs a newer version of CodeBot before you can bring an agent.",
   "error.chat.mentionUnknown": "One of the mentioned people is not in this chat.",
   "error.chat.agentNoAccess": "You have no access to this agent. Ask the owner of the server to let you chat with it.",
   "error.chat.agentsBusy":
