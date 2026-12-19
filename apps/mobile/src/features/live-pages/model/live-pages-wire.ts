@@ -101,3 +101,11 @@ export function searchLivePages(pages: readonly LivePage[], search: string): Liv
     (page) => page.name.toLowerCase().includes(wanted) || (!page.mine && page.ownerName.toLowerCase().includes(wanted)),
   );
 }
+
+/** The route of the Live Pages list. A folder is its own screen on the stack, so back goes up one step. */
+export function livePagesRoute(serverId: string, folderId: string | null) {
+  return {
+    pathname: "/server-live-pages" as const,
+    params: folderId === null ? { serverId } : { serverId, folderId },
+  };
+}

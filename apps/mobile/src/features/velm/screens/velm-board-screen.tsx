@@ -1,6 +1,7 @@
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
+import { useThemeColor } from "heroui-native/hooks";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import RefreshCw from "lucide-react-native/icons/refresh-cw";
 import { useState } from "react";
@@ -14,6 +15,7 @@ export function VelmBoardScreen() {
   const { serverId, id, name } = useLocalSearchParams<{ serverId: string; id: string; name?: string }>();
   const board = useVelmBoardPicture(serverId, id);
   const insets = useSafeAreaInsets();
+  const foreground = useThemeColor("foreground");
   const picture = board.data;
   const [ratio, setRatio] = useState(1);
   return (
@@ -26,7 +28,7 @@ export function VelmBoardScreen() {
           hitSlop={8}
           className="size-10 items-center justify-center active:opacity-60"
         >
-          <ChevronLeft size={26} />
+          <ChevronLeft size={26} color={String(foreground)} />
         </Pressable>
         <Typography numberOfLines={1} className="flex-1 font-semibold text-foreground">
           {name ?? t("mobile.velm.title")}
@@ -39,7 +41,7 @@ export function VelmBoardScreen() {
           disabled={board.isFetching}
           className="size-10 items-center justify-center active:opacity-60"
         >
-          <RefreshCw size={20} />
+          <RefreshCw size={20} color={String(foreground)} />
         </Pressable>
       </View>
       {picture?.kind === "image" ? (

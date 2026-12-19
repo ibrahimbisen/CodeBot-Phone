@@ -3,9 +3,10 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import Folder from "lucide-react-native/icons/folder";
 import { useMemo, useState } from "react";
+import { useCSSVariable } from "uniwind";
 import { Pressable, TextInput, View } from "react-native";
 import { LivePageCard } from "@/features/live-pages/components/live-page-card";
-import { livePagesIn, newestFirst, searchLivePages } from "@/features/live-pages/model/live-pages-wire";
+import { livePagesIn, livePagesRoute, newestFirst, searchLivePages } from "@/features/live-pages/model/live-pages-wire";
 import { useLivePages } from "@/features/live-pages/model/use-live-pages";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { LargeTitleScrollView } from "@/shared/components/large-title";
@@ -16,10 +17,12 @@ const COLUMNS = 2;
 
 export function LivePagesScreen() {
   const { t, errorMessage } = useText();
-  const { serverId } = useLocalSearchParams<{ serverId: string }>();
+  const { serverId, folderId: folderParam } = useLocalSearchParams<{ serverId: string; folderId?: string }>();
+  const accent = String(useCSSVariable("--codebot-accent"));
   const { available, pages, snapshot } = useLivePages(serverId);
   const [search, setSearch] = useState("");
-  const [folderId, setFolderId] = useState<string | null>(null);
+  // The folder is part of the route: each folder is one screen on the stack, so back goes up one step.
+  const folderId = folderParam === undefined || folderParam === "" ? null : folderParam;
   const [shown, setShown] = useState(PAGE_STEP);
 
   const all = useMemo(() => newestFirst(pages.data?.pages ?? []), [pages.data]);
@@ -27,7 +30,6 @@ export function LivePagesScreen() {
   const place = useMemo(() => livePagesIn(all, snapshot, folderId), [all, snapshot, folderId]);
   const listed = searching ? searchLivePages(all, search) : place.pages;
   const path = folderId === null ? [] : libraryFolderPath(snapshot.folders, folderId);
-  const parent = path.length > 1 ? (path.at(-2)?.id ?? null) : null;
   const visible = listed.slice(0, shown);
   const folders = searching ? [] : place.folders;
 
@@ -77,18 +79,17 @@ export function LivePagesScreen() {
       {folderId !== null && !searching ? (
         <SettingsSection>
           <SettingsRow
-            leading={<Folder size={20} />}
-            onPress={() => {
-              setFolderId(parent);
-              setShown(PAGE_STEP);
-            }}
+            leading={<Folder size={20} color={accent} strokeWidth={1.8} />}
+            onPress={() => router.back()}
             accessibilityLabel={t("mobile.livePages.upFolder", {
               folder: path.length > 1 ? (path.at(-2)?.name ?? "") : t("mobile.livePages.allPages"),
             })}
           >
-            {t("mobile.livePages.upFolder", {
-              folder: path.length > 1 ? (path.at(-2)?.name ?? "") : t("mobile.livePages.allPages"),
-            })}
+            <Typography.Paragraph numberOfLines={1}>
+              {t("mobile.livePages.upFolder", {
+                folder: path.length > 1 ? (path.at(-2)?.name ?? "") : t("mobile.livePages.allPages"),
+              })}
+            </Typography.Paragraph>
           </SettingsRow>
         </SettingsSection>
       ) : null}
@@ -97,13 +98,10 @@ export function LivePagesScreen() {
           {folders.map((folder) => (
             <SettingsRow
               key={folder.id}
-              leading={<Folder size={20} />}
-              onPress={() => {
-                setFolderId(folder.id);
-                setShown(PAGE_STEP);
-              }}
+              leading={<Folder size={20} color={accent} strokeWidth={1.8} />}
+              onPress={() => router.push(livePagesRoute(serverId, folder.id))}
             >
-              {folder.name}
+              <Typography.Paragraph numberOfLines={1}>{folder.name}</Typography.Paragraph>
             </SettingsRow>
           ))}
         </SettingsSection>
