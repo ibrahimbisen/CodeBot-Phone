@@ -185,7 +185,13 @@ function InvitationCard({
         <Button className="flex-1" size="md" variant="primary" isDisabled={accepting} onPress={onAccept}>
           <Button.Label>{t("chat-invitations.card.accept")}</Button.Label>
         </Button>
-        <Button className="flex-1" size="md" variant="tertiary" isDisabled={accepting} onPress={onDecline}>
+        <Button
+          className="flex-1 bg-background"
+          size="md"
+          variant="tertiary"
+          isDisabled={accepting}
+          onPress={onDecline}
+        >
           <Button.Label>{t("chat-invitations.card.decline")}</Button.Label>
         </Button>
       </View>
