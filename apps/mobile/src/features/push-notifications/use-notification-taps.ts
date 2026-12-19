@@ -4,6 +4,7 @@ export function useNotificationTaps(
   _open: (target: NotificationTarget) => void,
   _onScreen: (target: NotificationTarget) => boolean,
   _openWorkflow: (target: WorkflowTarget) => void,
+  _openInvitations: () => void,
 ): void {}
 
 export function installNotificationHandler(): void {}

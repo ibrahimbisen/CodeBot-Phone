@@ -2,6 +2,7 @@ import { isString } from "@codebot/contracts/runtime-values";
 import type { PushNotificationKind } from "@codebot/team-client/push-notification-seal";
 import * as Notifications from "expo-notifications";
 import { useEffect, useRef } from "react";
+import { isInvitationData } from "./invitation-data";
 import { type NotificationTarget, SOUND_PREVIEW_KEY, type WorkflowTarget } from "./push-notifications-native.types";
 
 export function installNotificationHandler(): void {
@@ -16,12 +17,15 @@ export function useNotificationTaps(
   open: (target: NotificationTarget) => void,
   onScreen: (target: NotificationTarget) => boolean,
   openWorkflow: (target: WorkflowTarget) => void,
+  openInvitations: () => void,
 ): void {
   const response = Notifications.useLastNotificationResponse();
   const openRef = useRef(open);
   openRef.current = open;
   const openWorkflowRef = useRef(openWorkflow);
   openWorkflowRef.current = openWorkflow;
+  const openInvitationsRef = useRef(openInvitations);
+  openInvitationsRef.current = openInvitations;
   const onScreenRef = useRef(onScreen);
   onScreenRef.current = onScreen;
 
@@ -44,6 +48,10 @@ export function useNotificationTaps(
     const identifier = response.notification.request.identifier;
     if (handled === identifier) return;
     handled = identifier;
+    if (isInvitationData(response.notification.request.content.data)) {
+      openInvitationsRef.current();
+      return;
+    }
     const workflow = workflowTarget(response.notification);
     if (workflow) {
       openWorkflowRef.current(workflow);

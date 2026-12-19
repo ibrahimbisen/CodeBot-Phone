@@ -6,6 +6,7 @@ import { ChatView } from "@/features/chat/components/chat-view";
 import { useLeaveChat } from "@/features/chat/components/use-leave-chat";
 import { useMessageDelete } from "@/features/chat/components/use-message-delete";
 import { useQuestionPrompt } from "@/features/chat/components/use-question-prompt";
+import type { HostedChatParts } from "@/features/chat/model/chat-target";
 import { projectChannelMessages } from "@/features/chat/model/chat-messages";
 import { appendComposerDraft } from "@/features/chat/model/composer-drafts";
 import { type TurnStepsSummary, unansweredChannelTurnSummaries } from "@/features/chat/model/turn-thinking";
@@ -19,7 +20,8 @@ import {
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import type { MobileAgentActivity, MobileAgentWaitReason } from "@/features/workspace/model/agent-activity";
 import { sameAgentsApartFromMessage } from "@/features/workspace/model/directory-agents";
-import { showsOnline } from "@/features/workspace/model/server-status";
+import { chatServer, showsOnline } from "@/features/workspace/model/server-status";
+import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { useText } from "@/shared/lib/text";
 import { useChannel } from "../components/use-channels";
 import { channelTaskActivities, channelTasksNeedingAction } from "../model/channel-task-actions";
@@ -41,29 +43,44 @@ export function ChannelChatScreen() {
   );
 }
 
-function ChannelChat({
+export function ChannelChat({
   channelId,
   serverId,
   questionAgentId,
+  guest = null,
 }: {
   channelId: string;
   serverId: string;
   questionAgentId: string | null;
+  guest?: {
+    memberId: string | null;
+    agents: MobileAgent[];
+    mentionable: MobileAgent[];
+    activities: MobileAgentActivity[];
+    parts: HostedChatParts;
+  } | null;
 }) {
   const { t, sourceText } = useText();
   const leaveChat = useLeaveChat();
   const agents = useMobileWorkspaceSelector((current) => current.agents, sameAgentsApartFromMessage);
-  const server = useMobileWorkspaceSelector((current) => current.servers.find((item) => item.id === serverId));
+  const server = useMobileWorkspaceSelector((current) => chatServer(current, serverId));
   const state = useChannel(serverId, channelId);
   const page = state.page;
   const summary = state.summary;
   const channel = summary ?? page?.channel;
   const online = server?.state === "online";
   const archived = Boolean(channel?.archived);
-  const serverAgents = useMemo(() => agents.filter((agent) => agent.serverId === serverId), [agents, serverId]);
+  const guestAgents = guest?.agents;
+  const mentionable = guest?.mentionable;
+  const selfId = (guest ? guest.memberId : server?.membershipId) ?? null;
+  const serverAgents = useMemo(
+    () => guestAgents ?? agents.filter((agent) => agent.serverId === serverId),
+    [guestAgents, agents, serverId],
+  );
   const members = useMemo(
-    () => serverAgents.filter((agent) => channel?.members.some((member) => member.agentId === agent.id)),
-    [serverAgents, channel?.members],
+    () =>
+      mentionable ?? serverAgents.filter((agent) => channel?.members.some((member) => member.agentId === agent.id)),
+    [mentionable, serverAgents, channel?.members],
   );
   const progressUpdates = useProgressUpdates(serverId, serverAgents);
   const messages = useMemo(
@@ -71,11 +88,11 @@ function ChannelChat({
       projectChannelMessages(
         page?.messages ?? [],
         page?.tasks ?? [],
-        server?.membershipId ?? null,
+        selfId,
         sourceText,
         progressUpdates,
       ),
-    [page?.messages, page?.tasks, server?.membershipId, sourceText, progressUpdates],
+    [page?.messages, page?.tasks, selfId, sourceText, progressUpdates],
   );
   const threadIds = useMemo(
     () => (summary?.threads?.length ? new Set(summary.threads.map((thread) => thread.threadId)) : null),
@@ -164,7 +181,11 @@ function ChannelChat({
     threadIds,
     liveQuestions,
   ]);
-  const activities = useMemo(() => (online ? memberWork : []), [online, memberWork]);
+  const guestActivities = guest?.activities;
+  const activities = useMemo(
+    () => (online ? (guestActivities ?? memberWork) : []),
+    [online, guestActivities, memberWork],
+  );
   const statusNotes = useMemo(() => {
     if (archived || !online) return [];
     const notes = (page?.waits ?? []).flatMap((wait) => {
@@ -219,7 +240,7 @@ function ChannelChat({
       messageId:
         freshPage === "failed"
           ? null
-          : firstUnreadChannelMessageId(page.messages, summary.unreadCount, server?.membershipId ?? null),
+          : firstUnreadChannelMessageId(page.messages, summary.unreadCount, selfId),
     });
   const unreadLineMessageId = unreadLine?.messageId ?? null;
   const unreadLineMessageIds = useMemo(() => {
@@ -331,13 +352,13 @@ function ChannelChat({
       historyLoadFailed={Boolean(state.error) || (!state.loading && !channel)}
       canSend={canSend}
       readOnly={archived}
-      deleteMessage={messageDelete.deleteMessage}
+      deleteMessage={guest ? undefined : messageDelete.deleteMessage}
       deletesAnyMessage={messageDelete.deletesAny}
       notice={archived ? t("mobile.channel.chat.deletedNotice") : null}
       statusNotes={statusNotes}
       activities={activities}
       activeTurnId={null}
-      liveChannel={liveChannel}
+      liveChannel={guest ? null : liveChannel}
       questionForm={questionForm}
       onSelectQuestion={selectPrompt}
       approvals={approvals}
@@ -360,11 +381,12 @@ function ChannelChat({
       olderLoading={olderLoading}
       olderError={olderError}
       loadOlder={loadOlder}
-      needsAction={channelTasksNeedingAction(page?.tasks ?? []).length > 0}
+      needsAction={!guest && channelTasksNeedingAction(page?.tasks ?? []).length > 0}
       channelLeadAgentId={channel?.leadAgentId ?? null}
       channelTurnSummaries={turnSummaries}
       onLeave={leaveChat}
-      onPullPastEnd={pullOn ? openInfo : null}
+      onPullPastEnd={pullOn && !guest ? openInfo : null}
+      hosted={guest?.parts ?? null}
     />
   );
 }

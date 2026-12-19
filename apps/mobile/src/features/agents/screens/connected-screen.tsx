@@ -73,6 +73,9 @@ import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { ChannelListRow } from "@/features/channels/components/channel-list";
 import { useChannels } from "@/features/channels/components/use-channels";
+import { InvitationCards, useInvitations } from "@/features/invitations/components/invitation-cards";
+import { InvitedChatRow } from "@/features/invited-chats/components/invited-chat-row";
+import { useListedInvitedChats } from "@/features/invited-chats/components/use-invited-chat";
 import { OnboardingFlow } from "@/features/onboarding/components/onboarding-flow";
 import { useHomeOnboarding } from "@/features/onboarding/context/home-onboarding-context";
 import {
@@ -295,7 +298,9 @@ function changeChatOrder(order: MobileChatOrder): void {
 
 const NO_CHAT_IDS: ReadonlySet<string> = new Set();
 
-function listItemKey(item: MobileSidebarItem) {
+type HomeListItem = MobileSidebarItem | { kind: "invited"; id: string };
+
+function listItemKey(item: HomeListItem) {
   return `${item.kind}:${item.id}`;
 }
 
@@ -594,6 +599,14 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     () => items.filter((item) => item.kind === "section").map((item) => item.id),
     [items],
   );
+  const invitedChatIds = useListedInvitedChats();
+  const invitedRows = useMemo(
+    () => invitedChatIds.map((id): HomeListItem => ({ kind: "invited", id })),
+    [invitedChatIds],
+  );
+  const homeItems = useMemo((): HomeListItem[] => [...invitedRows, ...items], [invitedRows, items]);
+  const invitationState = useInvitations();
+  const invitationsShown = invitationState.invitations.length > 0 || invitationState.notice !== null;
   const insets = useSafeAreaInsets();
   const barTop = useBarTop();
   const focused = useIsFocused();
@@ -615,6 +628,8 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     activeServerOnline &&
     activeAgents.length === 0 &&
     items.length === 0 &&
+    invitedRows.length === 0 &&
+    !invitationsShown &&
     !hasPins &&
     !sidebar?.error;
   const addAgent = () => {
@@ -827,7 +842,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     ],
   );
   const renderItem = useCallback(
-    (info: { item: MobileSidebarItem; index: number }) => (
+    ({ item, index }: { item: HomeListItem; index: number }) => (
       <HomeCardRow
         card={homeCard}
         background={cardBackground}
@@ -835,10 +850,16 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
         cardServer={cardServer}
         settled={listReveal.finished}
       >
-        {renderRow(info)}
+        {item.kind === "invited" ? (
+          <AgentListRowReveal index={index + rowOffset} reveal={listReveal}>
+            <InvitedChatRow serverId={item.id} />
+          </AgentListRowReveal>
+        ) : (
+          renderRow({ item, index: index - invitedRows.length })
+        )}
       </HomeCardRow>
     ),
-    [renderRow, homeCard, cardBackground, serverId, cardServer, listReveal.finished],
+    [renderRow, homeCard, cardBackground, serverId, cardServer, listReveal, rowOffset, invitedRows.length],
   );
   const listRef = useRef<FlatList>(null);
   const dragScroll = useRef({ offset: 0, content: 0, viewport: 0 });
@@ -1061,7 +1082,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                   className={homeCard ? "flex-1" : "flex-1 bg-background"}
                   style={{ marginLeft: insets.left, marginRight: insets.right }}
                   alwaysBounceVertical={false}
-                  contentContainerClassName={items.length > 0 ? undefined : "grow"}
+                  contentContainerClassName={homeItems.length > 0 ? undefined : "grow"}
                   contentContainerStyle={{
                     paddingTop: scroll.ownsInset ? headerHeight : 0,
                     paddingBottom: insets.bottom + HOME_SEARCH_HEIGHT + 24,
@@ -1069,7 +1090,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                   scrollEventThrottle={16}
                   onScroll={scroll.onScroll}
                   contentInsetAdjustmentBehavior={scroll.ownsInset ? "never" : "always"}
-                  data={items}
+                  data={homeItems}
                   keyExtractor={listItemKey}
                   renderItem={renderItem}
                   initialNumToRender={LIST_BATCH}
@@ -1077,6 +1098,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                   windowSize={dragging ? LIST_DRAG_WINDOW_SIZE : LIST_WINDOW_SIZE}
                   ListHeaderComponent={
                     <View onLayout={(event) => layoutStage(event.nativeEvent.layout.height)}>
+                      <InvitationCards />
                       <AgentListRowReveal index={0} reveal={listReveal}>
                         {sidebar?.error ? (
                           <View className="gap-2 px-4">

@@ -236,6 +236,8 @@ import type { NewAgentInput } from "@/features/agents/model/agent-initial-messag
 import type { MobileBrowserTab } from "@/features/browser/model/browser-tabs";
 import type { BrowserViewBridgeEvent, RemoteBrowserViewSession } from "@/features/browser/model/browser-view-bridge";
 import type { MobileChannelStore } from "@/features/channels/model/channel-store";
+import type { InvitationsStore } from "@/features/invitations/model/invitations-store";
+import type { InvitedChatStore } from "@/features/invited-chats/model/invited-chat-store";
 import type { MessageFileTarget } from "@/features/chat/model/message-file-target";
 import type { LivePageDocument } from "@/features/live-pages/model/live-pages-wire";
 import type { ProviderAdmin } from "@/features/servers/model/provider-admin";
@@ -385,7 +387,11 @@ export interface MobileWorkspaceContextValue {
   deleteMessage: (serverId: string, target: MessageDeleteTarget) => Promise<void>;
   interruptTurn: (agentId: string, turnId: string, serverId?: string) => Promise<void>;
   channelStore: MobileChannelStore;
+  invitedChats: InvitedChatStore;
+  invitations: InvitationsStore;
+  leaveInvitedChat: (serverId: string) => Promise<void>;
   servers: MobileServer[];
+  invitedServers: MobileServer[];
   reorderServers: (serverIds: string[]) => boolean;
   memberCountByServer: Readonly<Record<string, number>>;
   teamDirectory: RemoteTeamDirectoryClient;
@@ -1008,6 +1014,7 @@ type MobileWorkspaceStateKey =
   | "knownServerChecks"
   | "sidebarByServer"
   | "servers"
+  | "invitedServers"
   | "memberCountByServer"
   | "serverDirectoryState"
   | "serverDirectoryError"

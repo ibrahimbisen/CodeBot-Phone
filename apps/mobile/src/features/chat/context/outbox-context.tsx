@@ -77,7 +77,7 @@ export function OutboxProvider({ children }: PropsWithChildren) {
   );
   current.current = readWorkspace;
   const onlineKey = useMobileWorkspaceSelector((workspace) =>
-    workspace.servers
+    [...workspace.servers, ...workspace.invitedServers]
       .filter((server) => server.state === "online")
       .map((server) => server.id)
       .sort()

@@ -305,7 +305,16 @@ function AuthenticatedStack() {
       }),
     [closeDrawer],
   );
-  useNotificationTaps(openTarget, onScreen, openWorkflow);
+  const openInvitations = useCallback(
+    () =>
+      whenUnlocked(() => {
+        closeDrawer();
+        if (router.canDismiss()) router.dismissAll();
+        void workspace().invitations.refresh();
+      }),
+    [closeDrawer, workspace],
+  );
+  useNotificationTaps(openTarget, onScreen, openWorkflow, openInvitations);
 
   return (
     <Stack
@@ -368,6 +377,7 @@ function AuthenticatedStack() {
       <Stack.Screen name="remote-desktop-help" options={formSheet([0.85])} />
       <Stack.Screen name="browser-help" options={formSheet([0.85])} />
       <Stack.Screen name="channel/[channelId]" options={chatPage} />
+      <Stack.Screen name="invited-chat/[serverId]" options={chatPage} />
       <Stack.Screen name="channel-info/[channelId]" options={formSheet([0.85])} />
       <Stack.Screen name="context-usage/[agentId]" options={formSheet([0.6, 0.85])} />
       <Stack.Screen name="channel-actions/[channelId]" options={formSheet([0.6])} />

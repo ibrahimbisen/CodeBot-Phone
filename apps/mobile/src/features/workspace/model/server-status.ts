@@ -20,6 +20,16 @@ export function showsOnline(server: Pick<MobileServer, "state" | "resuming"> | u
   return server?.state === "online" || server?.resuming === true;
 }
 
+export function chatServer(
+  workspace: { servers: readonly MobileServer[]; invitedServers: readonly MobileServer[] },
+  serverId: string,
+): MobileServer | undefined {
+  return (
+    workspace.servers.find((server) => server.id === serverId) ??
+    workspace.invitedServers.find((server) => server.id === serverId)
+  );
+}
+
 export function serverStatusLabel(
   server: Pick<MobileServer, "state" | "initialConnectionPending" | "resuming">,
   t: MobileTranslate,

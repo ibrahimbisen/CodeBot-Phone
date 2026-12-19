@@ -68,7 +68,7 @@ import {
 import type { MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import type { PendingApproval } from "@/features/workspace/model/pending-approvals";
 import { queryKeys } from "@/features/workspace/model/query-keys";
-import { showsOnline } from "@/features/workspace/model/server-status";
+import { chatServer, showsOnline } from "@/features/workspace/model/server-status";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
@@ -77,7 +77,7 @@ import { useAppActive } from "@/shared/lib/use-app-active";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import { useReducedTransparency } from "@/shared/lib/use-reduced-transparency";
 import { mentionDraft } from "../model/chat-mentions";
-import type { ChatTarget } from "../model/chat-target";
+import type { ChatTarget, HostedChatParts } from "../model/chat-target";
 import { getComposerDraft, useComposerDraft } from "../model/composer-drafts";
 import {
   deleteComposerFiles,
@@ -173,6 +173,7 @@ export interface ChatViewProps {
   onLeave: () => void;
   onSwipeForward?: (() => void) | null;
   onPullPastEnd?: (() => void) | null;
+  hosted?: HostedChatParts | null;
 }
 
 const CHAT_BACK_EDGE_WIDTH = 24;
@@ -286,6 +287,7 @@ export function ChatView({
   onLeave: leaveConversation,
   onSwipeForward = null,
   onPullPastEnd = null,
+  hosted = null,
 }: ChatViewProps) {
   const { t, errorMessage } = useText();
   const workspace = useMobileWorkspaceReader();
@@ -324,7 +326,7 @@ export function ChatView({
   const foregroundVisit = useAppForeground();
   const appActive = useAppActive();
   const reducedTransparency = useReducedTransparency();
-  const server = useMobileWorkspaceSelector((current) => current.servers.find((item) => item.id === target.serverId));
+  const server = useMobileWorkspaceSelector((current) => chatServer(current, target.serverId));
   const insets = useSafeAreaInsets();
   const keyboardOffset = Math.max(insets.bottom, 10) - 10;
   const [foreground, muted, fieldBackground, raised, action, actionForeground, background] = useThemeColor([
@@ -1152,6 +1154,7 @@ export function ChatView({
                 topInset={insets.top}
                 onBack={leaveConversation}
                 threadMenu={threadMenu}
+                hosted={hosted}
               />
               {target.kind === "agent" ? (
                 <ChatBackdropUndo
@@ -1265,14 +1268,18 @@ export function ChatView({
                   </View>
                 ) : null}
                 <View style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
-                  <ConnectionStatus
-                    server={server}
-                    note={
-                      !ready && !server?.initialConnectionPending && !serverOnline
-                        ? t("mobile.chat.history.waiting")
-                        : null
-                    }
-                  />
+                  {hosted ? (
+                    hosted.accessory
+                  ) : (
+                    <ConnectionStatus
+                      server={server}
+                      note={
+                        !ready && !server?.initialConnectionPending && !serverOnline
+                          ? t("mobile.chat.history.waiting")
+                          : null
+                      }
+                    />
+                  )}
                   <ChatSyncStatus syncing={ready && serverOnline && (server?.resuming === true || catchingUp)} />
                 </View>
                 {showBrowserRequests

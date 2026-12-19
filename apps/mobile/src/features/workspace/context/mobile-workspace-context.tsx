@@ -1,6 +1,8 @@
 import {
   type AvatarColor,
   canAdministerServer,
+  decodeChatGuestView,
+  decodeTeamPeople,
   isQueuedMessageReceipt,
   MCP_SERVERS_CAPABILITY,
   type RespondToApprovalInput,
@@ -48,6 +50,7 @@ import { BROWSER_PROFILES_CAPABILITY } from "@codebot/contracts/team-protocol/br
 import { BROWSER_PROXIES_CAPABILITY } from "@codebot/contracts/team-protocol/browser-proxies-v1";
 import { BROWSING_MEMORY_CAPABILITY } from "@codebot/contracts/team-protocol/browsing-memory-v1";
 import { CHANNEL_FOLDERS_CAPABILITY } from "@codebot/contracts/team-protocol/channel-folders-v1";
+import { CHAT_GUEST_VIEW_CAPABILITY, CHAT_GUESTS_ROUTES } from "@codebot/contracts/team-protocol/chat-guests-v1";
 import { CONNECTORS_CAPABILITY } from "@codebot/contracts/team-protocol/connectors-v1";
 import {
   AGENT_HIDDEN_WORK_CAPABILITY,
@@ -59,6 +62,7 @@ import {
 } from "@codebot/contracts/team-protocol/current";
 import { EVENTS_CAPABILITY } from "@codebot/contracts/team-protocol/events-v1";
 import { FOCUS_USE_CAPABILITY, FOCUS_USE_ROUTES } from "@codebot/contracts/team-protocol/focus-use-v1";
+import { GROUP_CHAT_ROUTES } from "@codebot/contracts/team-protocol/group-chat-v1";
 import { HOST_ADMIN_CAPABILITY } from "@codebot/contracts/team-protocol/host-admin-v1";
 import { HOST_APPEARANCE_CAPABILITY } from "@codebot/contracts/team-protocol/host-appearance-v1";
 import { HOST_KEY_ROTATION_CAPABILITY } from "@codebot/contracts/team-protocol/host-key-rotation-v1";
@@ -132,6 +136,7 @@ import {
   createWorkspacePreferences,
   type RemoteConnectionFailure,
   type RemoteConnectionStage,
+  RemoteDirectoryError,
   type RemoteRecoveryStatus,
   RemoteTeamDirectoryClient,
   type RemoteTeamHost,
@@ -179,6 +184,7 @@ import {
 import { replaceEqualDeep, useQueryClient } from "@tanstack/react-query";
 import { Effect } from "effect";
 import * as Crypto from "expo-crypto";
+import { router } from "expo-router";
 import { type PropsWithChildren, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { View } from "react-native";
 import { agentInitialMessage, type NewAgentInput } from "@/features/agents/model/agent-initial-message";
@@ -195,6 +201,10 @@ import {
   retainLocationAlwaysAllowed,
 } from "@/features/chat/model/location-always-allowed";
 import { deleteServerSideQuestions } from "@/features/chat/model/side-questions";
+import { InvitationInbox } from "@/features/invitations/components/invitation-inbox";
+import { createInvitationsStore, errorHasCode } from "@/features/invitations/model/invitations-store";
+import { isInvitedChatHost } from "@/features/invited-chats/model/invited-chat";
+import { InvitedChatStore } from "@/features/invited-chats/model/invited-chat-store";
 import { useLiveActivity } from "@/features/live-activity/use-live-activity";
 import { NotificationAvatarSync } from "@/features/push-notifications/notification-avatar-sync";
 import { usePushNotifications } from "@/features/push-notifications/use-push-notifications";
@@ -476,6 +486,22 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const [directoryLoads, setDirectoryLoads] = useState(0);
   const serversRef = useRef(servers);
   serversRef.current = servers;
+  const [invitedServers, setInvitedServers] = useState<MobileServer[]>([]);
+  const invitedServersRef = useRef(invitedServers);
+  invitedServersRef.current = invitedServers;
+  const [invitedChats] = useState(() => new InvitedChatStore());
+  useEffect(() => () => invitedChats.stopAll(), [invitedChats]);
+  const changeServer = useCallback((hostId: string, change: (server: MobileServer) => MobileServer) => {
+    const apply = (current: MobileServer[]) => {
+      const index = current.findIndex((server) => server.id === hostId);
+      const server = current[index];
+      if (!server) return current;
+      const next = change(server);
+      return next === server ? current : current.map((item, at) => (at === index ? next : item));
+    };
+    setServers(apply);
+    setInvitedServers(apply);
+  }, []);
   const cacheWrites = useRef(new Set<Promise<void>>());
   const serverLoads = useRef(new Set<Promise<void>>());
   const { refreshing: backgroundRefreshing, connectionStatus: backgroundRefreshStatus } = useBackgroundRefresh({
@@ -690,6 +716,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         readRefresh.invalidate(serverId);
         for (const id of serverAgentIds.current.get(serverId) ?? []) removedAgentIds.add(id);
         serverAgentIds.current.delete(serverId);
+        invitedChats.remove(serverId);
         cachedSummaries.current.delete(serverId);
         keptCapabilities.current.delete(serverId);
         void workspaceCache?.remove(serverId).catch(() => undefined);
@@ -730,7 +757,17 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       if (kept?.some((host) => serverIds.has(host.hostId)))
         keepHosts(kept.filter((host) => !serverIds.has(host.hostId)));
     },
-    [connectionWaits, readRefresh, queryClient, queryScope, conversationStore, liveState, workspaceCache, keepHosts],
+    [
+      connectionWaits,
+      readRefresh,
+      queryClient,
+      queryScope,
+      conversationStore,
+      liveState,
+      workspaceCache,
+      keepHosts,
+      invitedChats,
+    ],
   );
 
   const installHosts = useCallback(
@@ -741,20 +778,30 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       });
       const available = new Set(hosts.map((host) => host.hostId));
       if (confirmed) {
-        dropServerState(new Set(serversRef.current.filter((server) => !available.has(server.id)).map(({ id }) => id)));
+        dropServerState(
+          new Set(
+            [...serversRef.current, ...invitedServersRef.current]
+              .filter((server) => !available.has(server.id))
+              .map(({ id }) => id),
+          ),
+        );
         void workspaceCache?.retain([...available]).catch(() => undefined);
         retainAgentBackdrops([...available]);
         retainLocationAlwaysAllowed([...available]);
         for (const host of hosts) removedServers.current.delete(host.hostId);
         keepHosts(listed);
       }
-      setServers((current) => {
+      const invited = hosts.filter((host) => isInvitedChatHost(host, serverCapabilities.current.get(host.hostId)));
+      const own = hosts.filter((host) => !invited.includes(host));
+      const listedFrom = (entries: readonly RemoteTeamHost[]) => (current: MobileServer[]) => {
         const previousServers = new Map(current.map((server) => [server.id, server]));
-        return hosts.map((host) =>
+        return entries.map((host) =>
           serverFromHost(host, serverKind(host.hostId, session.host?.hostId), previousServers.get(host.hostId)),
         );
-      });
-      const shown = hosts.filter((host) => !host.hidden);
+      };
+      setServers(listedFrom(own));
+      setInvitedServers(listedFrom(invited));
+      const shown = own.filter((host) => !host.hidden);
       setActiveServerId((current) =>
         shown.some((host) => host.hostId === current)
           ? current
@@ -913,6 +960,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     servers,
     serversReady: serverDirectoryState === "ready",
     foreground,
+    directory,
     post: postLiveActivityAction,
     supportsPush: supportsPushNotifications,
     supportsThreads: supportsThreadNotifications,
@@ -990,8 +1038,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   useEffect(() => () => channelStore.dispose(), [channelStore]);
   useEffect(() => channelStore.setActive(live), [channelStore, live]);
   useEffect(() => {
-    channelStore.retainServers(servers.map((server) => server.id));
-  }, [servers, channelStore]);
+    channelStore.retainServers([...servers, ...invitedServers].map((server) => server.id));
+  }, [servers, invitedServers, channelStore]);
 
   const replaceServerAgents = useCallback(
     (serverId: string, summaries: RemoteAgent[]) => {
@@ -1169,6 +1217,99 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   ]);
 
   const openExchangeReads = useRef(new Map<string, { again: boolean }>());
+  const persistInvitedChat = useCallback(
+    (serverId: string) => {
+      const { view } = invitedChats.get(serverId);
+      const channels = channelStore.cachedChannels(serverId);
+      const capabilities = serverCapabilities.current.get(serverId);
+      if (!workspaceCache || !view || !channels || !capabilities || removedServers.current.has(serverId)) return;
+      trackUntilSettled(
+        cacheWrites.current,
+        workspaceCache.write(serverId, {
+          agents: [],
+          hidden: null,
+          archive: null,
+          colors: null,
+          sidebar: null,
+          conversations: [],
+          capabilities,
+          drawer: null,
+          channels,
+          invited: view,
+        }),
+      );
+    },
+    [workspaceCache, invitedChats, channelStore],
+  );
+  useEffect(() => {
+    if (!workspaceCache) return;
+    for (const { id } of invitedServers) {
+      if (restoredServers.current.has(id)) continue;
+      restoredServers.current.add(id);
+      void workspaceCache
+        .read(id)
+        .then((cached) => {
+          if (!cached?.invited || !cached.channels || !cached.capabilities || removedServers.current.has(id)) return;
+          channelStore.restore(id, cached.capabilities, cached.channels.channels, cached.channels.pages);
+          invitedChats.restore(id, cached.invited);
+        })
+        .catch(() => undefined);
+    }
+  }, [invitedServers, workspaceCache, channelStore, invitedChats]);
+  const loadInvitedChat = useCallback(
+    async (serverId: string, publicKey: string, client: RemoteTeamTransportRef, context: ServerLoadContext) => {
+      context.stage = "connection";
+      await client.connect(serverId, publicKey);
+      if (!context.isCurrent()) return;
+      context.stage = "compatibility";
+      const { support, negotiated } = await readTeamHostCompatibility(
+        () => client.request("GET", TEAM_API_ROUTES.compatibility, (value) => value),
+        TEAM_WEB_CLIENT_PROTOCOL,
+      );
+      if (!context.isCurrent()) return;
+      if (negotiated.update) {
+        invitedChats.fail(serverId, "update");
+        return;
+      }
+      serverCapabilities.current.set(serverId, support.capabilities);
+      hostVersions.current.set(serverId, support.appVersion);
+      if (!support.capabilities.includes(CHAT_GUEST_VIEW_CAPABILITY)) {
+        if (keptHosts.current) installHosts(keptHosts.current, false);
+        return;
+      }
+      channelStore.configure(serverId, [...support.capabilities]);
+      const view = await invitedChats.load(serverId, {
+        view: () => client.request("POST", CHAT_GUESTS_ROUTES.view, decodeChatGuestView, {}),
+        people: () =>
+          client
+            .request("POST", GROUP_CHAT_ROUTES.people, decodeTeamPeople, {})
+            .then(({ people }) => people),
+        isCurrent: () => context.isCurrent() && !removedServers.current.has(serverId),
+        readAgain: () => connections.current.get(serverId)?.refresh(),
+      });
+      if (!view || !context.isCurrent()) return;
+      trackUntilSettled(
+        serverLoads.current,
+        channelStore.refresh(serverId).then(() => persistInvitedChat(serverId)),
+      );
+    },
+    [invitedChats, channelStore, installHosts, persistInvitedChat],
+  );
+  const handleInvitedChatEvent = useCallback(
+    (serverId: string, event: RemoteTeamEvent) => {
+      if (removedServers.current.has(serverId)) return;
+      if (event.type === "channel-typing") {
+        invitedChats.setTyping(serverId, event.memberId, event.typing);
+        return;
+      }
+      if (event.type !== "channels-changed" && event.type !== "channel-people-changed") return;
+      const { view, failure } = invitedChats.get(serverId);
+      if (!view || failure || event.type === "channel-people-changed") connections.current.get(serverId)?.refresh();
+      else channelStore.changed(serverId, event.channelId);
+    },
+    [invitedChats, channelStore],
+  );
+
   const refreshOpenExchanges = useCallback(
     (agentId: string, serverId = activeServerIdRef.current) => {
       for (const messageId of conversationStore.openExchangesBeforeLatest(agentId)) {
@@ -1557,41 +1698,33 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     if (hostId === activeServerIdRef.current) setHold(null);
   }, []);
   const handleHostOffline = useCallback((hostId: string) => {
-    setServers((current) =>
-      current.some((server) => server.id === hostId && !server.hostOffline)
-        ? current.map((server) => (server.id === hostId ? { ...server, hostOffline: true } : server))
-        : current,
-    );
-  }, []);
+    changeServer(hostId, (server) => (server.hostOffline ? server : { ...server, hostOffline: true }));
+  }, [changeServer]);
   const wakeReconnect = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(wakeReconnect.current), []);
   const limitFirstConnection = useCallback((hostId: string) => {
     if (
       !foregroundRef.current ||
       firstConnectionTimers.current.has(hostId) ||
-      !serversRef.current.some((server) => server.id === hostId && server.initialConnectionPending)
+      ![...serversRef.current, ...invitedServersRef.current].some(
+        (server) => server.id === hostId && server.initialConnectionPending,
+      )
     )
       return;
     firstConnectionTimers.current.set(
       hostId,
       setTimeout(() => {
         firstConnectionTimers.current.delete(hostId);
-        setServers((current) =>
-          current.some((server) => server.id === hostId && server.initialConnectionPending)
-            ? current.map((server) =>
-                server.id === hostId && server.initialConnectionPending
-                  ? { ...server, initialConnectionPending: false }
-                  : server,
-              )
-            : current,
+        changeServer(hostId, (server) =>
+          server.initialConnectionPending ? { ...server, initialConnectionPending: false } : server,
         );
       }, FIRST_CONNECTION_WAIT_MS),
     );
-  }, []);
+  }, [changeServer]);
   useEffect(() => {
     const timers = firstConnectionTimers.current;
     if (foreground) {
-      for (const server of serversRef.current) {
+      for (const server of [...serversRef.current, ...invitedServersRef.current]) {
         if (server.state === "connecting") limitFirstConnection(server.id);
       }
     }
@@ -1621,12 +1754,9 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       recoveryCountdowns.publish(hostId, { status, message: remoteRecoveryMessage(status, failure?.message ?? null) });
       backgroundRefreshStatus(hostId, status);
       if (status.phase === "connecting") limitFirstConnection(hostId);
-      setServers((current) => {
-        const index = current.findIndex((server) => server.id === hostId);
-        const server = current[index];
-        if (!server) return current;
+      changeServer(hostId, (server) => {
         const next = applyServerRecovery(server, status, failure?.message ?? null, failure, resuming);
-        return sameServerRecovery(server, next) ? current : current.map((item, at) => (at === index ? next : item));
+        return sameServerRecovery(server, next) ? server : next;
       });
       connectionWaits.setResuming(hostId, resuming && status.phase !== "online");
       if (status.phase === "online") {
@@ -1653,6 +1783,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       wakeSelectedServer(hostId);
     },
     [
+      changeServer,
       recoveryCountdowns,
       wakeSelectedServer,
       connectionWaits,
@@ -1687,10 +1818,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       conversationStore.cancelRequests();
       conversationStore.flush();
       for (const { id } of serversRef.current) persistServer(id);
+      for (const { id } of invitedServersRef.current) persistInvitedChat(id);
       connectionWaits.dropAll(new ConnectionUnavailableError(sourceText("error.remote.appInBackground")));
     }
     directoryRefresh.setActive(live);
-  }, [live, directoryRefresh, conversationStore, connectionWaits, persistServer]);
+  }, [live, directoryRefresh, conversationStore, connectionWaits, persistServer, persistInvitedChat]);
 
   useEffect(() => {
     if (!live) {
@@ -2039,6 +2171,50 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     [request, liveState],
   );
 
+  const [openJoinedServer] = useState<{ run: (serverId: string) => void }>(() => ({ run: () => undefined }));
+  openJoinedServer.run = (serverId) => {
+    startupFallback.current = false;
+    loadGeneration.current += 1;
+    conversationStore.cancelRequests();
+    setActiveServerId(serverId);
+  };
+  const invitations = useMemo(
+    () =>
+      createInvitationsStore({
+        port: {
+          list: async () => {
+            const found = await runTeamEffect(directory.incomingChatInvitations());
+            return { supported: found !== null, invitations: found ?? [] };
+          },
+          seen: ({ inviteIds }) => runTeamEffect(directory.seenChatInvitations(inviteIds)),
+          accept: async ({ inviteId }) => {
+            const { hostId } = await runTeamEffect(directory.acceptChatInvitation(inviteId));
+            removedServers.current.delete(hostId);
+            await refreshMemberships().catch(() => undefined);
+            return { serverId: hostId };
+          },
+          decline: ({ inviteId, block }) => runTeamEffect(directory.declineChatInvitation(inviteId, block)),
+        },
+        openChat: (serverId) => router.push({ pathname: "/invited-chat/[serverId]", params: { serverId } }),
+        openServer: (serverId) => openJoinedServer.run(serverId),
+        onGone: () => void refreshMemberships().catch(() => undefined),
+        errorText: (error, kind, name) => {
+          const { t, errorMessage } = currentText();
+          if (errorHasCode(error, "rate_limited")) return t("chat-invitations.card.rateLimited");
+          const fallback =
+            kind === "accept"
+              ? t("chat-invitations.card.acceptFailed")
+              : kind === "decline"
+                ? t("chat-invitations.card.declineFailed")
+                : t("chat-invitations.card.blockFailed", {
+                    name: name?.trim() || t("chat-invitations.card.fallbackName"),
+                  });
+          return errorMessage(error, fallback);
+        },
+      }),
+    [directory, refreshMemberships, openJoinedServer],
+  );
+
   const actions = useMemo<MobileWorkspaceActions>(() => {
     const currentActiveServer = () =>
       serversRef.current.find((server) => server.id === activeServerIdRef.current) ?? EMPTY_SERVER;
@@ -2113,6 +2289,18 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       },
       reorderServers,
       channelStore,
+      invitedChats,
+      invitations,
+      leaveInvitedChat: async (serverId) => {
+        const server = invitedServersRef.current.find((candidate) => candidate.id === serverId);
+        if (!server) return;
+        await runTeamEffect(directory.leaveHost(server.id, server.membershipId)).catch((error: unknown) => {
+          if (!(error instanceof RemoteDirectoryError && error.status === 404)) throw error;
+        });
+        dropServerState(new Set([serverId]));
+        setInvitedServers((current) => current.filter((candidate) => candidate.id !== serverId));
+        void refreshMemberships().catch(() => undefined);
+      },
       teamDirectory: directory,
       conversationStore,
       liveState,
@@ -2708,6 +2896,9 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     applyHostColors,
     pushSidebarPins,
     preferenceStore,
+    invitedChats,
+    invitations,
+    dropServerState,
   ]);
 
   const activeServer = useMemo(
@@ -2895,6 +3086,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       browserViewSupport: browser.browserViewSupport,
       sidebarByServer,
       servers: orderedServers,
+      invitedServers,
       memberCountByServer,
       serverDirectoryState,
       serverDirectoryError,
@@ -2930,6 +3122,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     browser,
     sidebarByServer,
     orderedServers,
+    invitedServers,
     memberCountByServer,
     serverDirectoryState,
     serverDirectoryError,
@@ -2986,6 +3179,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
             active={foreground}
             onAccepted={refreshMemberships}
           />
+          <InvitationInbox store={invitations} revision={directoryLoads} active={foreground} />
           <NotificationAvatarSync
             servers={servers}
             serversReady={serverDirectoryState === "ready"}
@@ -3005,6 +3199,22 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
               onMembershipChanged={refreshMemberships}
               onTeamEvent={handleTeamEvent}
               onUnavailable={handleServerUnavailable}
+              onHostOffline={handleHostOffline}
+            />
+          ))}
+          {invitedServers.map((server) => (
+            <ServerConnection
+              key={server.id}
+              hostId={server.id}
+              publicKey={server.publicKey}
+              active={(foreground && !othersHeld) || backgroundRefreshing}
+              background={!foreground}
+              directory={directory}
+              register={registerConnection}
+              load={loadInvitedChat}
+              onStatus={handleConnectionStatus}
+              onMembershipChanged={refreshMemberships}
+              onTeamEvent={handleInvitedChatEvent}
               onHostOffline={handleHostOffline}
             />
           ))}

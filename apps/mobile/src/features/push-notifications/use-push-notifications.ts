@@ -9,6 +9,7 @@ import {
 } from "@codebot/contracts/team-protocol/push-notifications-v1";
 import type { TeamProtocolV2Json } from "@codebot/contracts/team-protocol/v2";
 import { encodeLiveActivityBytes } from "@codebot/team-client/live-activity-seal";
+import type { RemoteTeamDirectoryClient } from "@codebot/team-client";
 import { pushNotificationKeys } from "@codebot/team-client/push-notification-seal";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLiveActivityHost } from "@/features/live-activity/model/live-activity-host";
@@ -31,11 +32,13 @@ import { isAndroid } from "@/shared/lib/platform";
 import { usePushEnvironment } from "@/shared/lib/push-environment";
 import { currentLocale } from "@/shared/lib/text";
 import { pushNotificationsNative as native } from "./push-notifications-native";
+import { useInvitationPush } from "./use-invitation-push";
 
 interface PushNotificationsInput {
   servers: readonly Pick<MobileServer, "id" | "name" | "state">[];
   serversReady: boolean;
   foreground: boolean;
+  directory: RemoteTeamDirectoryClient;
   post(serverId: string, path: string, body: TeamProtocolV2Json): Promise<unknown>;
   supportsPush(serverId: string): boolean;
   supportsThreads(serverId: string): boolean;
@@ -62,6 +65,7 @@ export function usePushNotifications({
   servers,
   serversReady,
   foreground,
+  directory,
   post,
   supportsPush,
   supportsThreads,
@@ -135,6 +139,13 @@ export function usePushNotifications({
   }, [enabled, foreground, preference.ready, preference.enabled]);
 
   useEffect(() => native?.onDeviceToken(setToken), []);
+
+  const invitationsOff = preference.ready && (!preference.enabled || preference.permission === "denied");
+  useInvitationPush(
+    directory,
+    foreground && !isAndroid,
+    invitationsOff ? null : enabled && token && environment ? { token, environment } : undefined,
+  );
 
   useEffect(() => {
     if (!native || !secret || !serversReady) return;

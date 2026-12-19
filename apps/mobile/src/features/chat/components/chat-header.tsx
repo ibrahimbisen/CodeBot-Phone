@@ -16,8 +16,9 @@ import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-
 import type { ChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
 import { useMessagePinsEnabled } from "@/features/chat/components/use-message-pins";
 import { useSplitDetailRoot } from "@/features/chat/components/use-split-detail-root";
+import { HostedChatLogo } from "@/features/invited-chats/components/hosted-chat-logo";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
-import { showsOnline } from "@/features/workspace/model/server-status";
+import { chatServer, showsOnline } from "@/features/workspace/model/server-status";
 import { useColumnWidth, useSplitLayout } from "@/shared/components/adaptive-split";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { SheetScrollEdgeEffect } from "@/shared/components/sheet-scroll-edge-effect";
@@ -29,7 +30,7 @@ import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { typeScale } from "@/shared/lib/type-scale";
 import { useVerticalBarShown } from "@/shared/lib/vertical-bar";
-import type { ChatTarget } from "../model/chat-target";
+import type { ChatTarget, HostedChatParts } from "../model/chat-target";
 
 const TITLE_PILL_MAX_WIDTH = 200;
 
@@ -47,6 +48,7 @@ interface ChatHeaderProps {
   kicker?: string;
   actionsMenu?: { label: string; actions: MenuAction[]; onPressAction: (id: string) => void } | null;
   threadMenu?: ChatThreadMenu;
+  hosted?: HostedChatParts | null;
   deleteAction?: { label: string; disabled: boolean; onPress: () => void };
 }
 
@@ -60,13 +62,17 @@ export const ChatHeader = memo(function ChatHeader({
   needsAction = false,
   channelBrowser = null,
   accessibilityHidden = false,
-  title,
-  kicker,
-  actionsMenu,
+  title: titleText,
+  kicker: kickerText,
+  actionsMenu: menu,
   threadMenu,
+  hosted = null,
   deleteAction,
 }: ChatHeaderProps) {
   const { t } = useText();
+  const title = hosted ? hosted.subtitle : titleText;
+  const kicker = hosted ? target.name : kickerText;
+  const actionsMenu = hosted ? hosted.menu : menu;
   const { theme } = useUniwind();
   const width = useColumnWidth();
   const insets = useSafeAreaInsets();
@@ -76,7 +82,7 @@ export const ChatHeader = memo(function ChatHeader({
   const splitShown = useSplitLayout() !== null;
   const warning = useThemeColor("warning");
   const disconnected = useMobileWorkspaceSelector(
-    (current) => !current.servers.some((server) => server.id === target.serverId && showsOnline(server)),
+    (current) => !showsOnline(chatServer(current, target.serverId)),
   );
   const browserView = useMobileWorkspaceSelector((current) => current.browserViewSupport(target.serverId).view);
   const browserAllowed = useBrowserFeature();
@@ -119,7 +125,19 @@ export const ChatHeader = memo(function ChatHeader({
       : null;
   const unreadThreadsShown = threadMenu !== undefined && threadMenu.attention > 0;
   const picture =
-    target.kind === "channel" ? (
+    target.kind === "channel" && hosted ? (
+      <HostedChatLogo
+        id={target.id}
+        name={target.name}
+        icon={target.icon}
+        imageUrl={target.imageUrl}
+        host={hosted.host}
+        size={32}
+        serverId={target.serverId}
+        ringColor={String(fallbackBackground)}
+        disconnected={disconnected}
+      />
+    ) : target.kind === "channel" ? (
       <ChannelAvatar
         channel={channelPicture}
         agents={members}
@@ -305,8 +323,13 @@ export const ChatHeader = memo(function ChatHeader({
       ) : (
         <Pressable
           className="min-w-0 shrink flex-row items-center gap-2 self-stretch pr-4 pl-2.5"
-          accessibilityRole="button"
-          accessibilityLabel={t("mobile.chat.header.info", { name: target.name })}
+          accessibilityRole={hosted ? "header" : "button"}
+          accessibilityLabel={
+            hosted
+              ? `${target.name}. ${hosted.subtitle}`
+              : t("mobile.chat.header.info", { name: target.name })
+          }
+          disabled={hosted !== null}
           hitSlop={8}
           onPress={() => {
             void haptics.impact("soft");

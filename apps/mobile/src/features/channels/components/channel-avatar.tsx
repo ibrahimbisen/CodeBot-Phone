@@ -16,7 +16,7 @@ import {
 } from "@/features/workspace/context/mobile-workspace-context";
 import { savedChannelImage } from "@/features/workspace/model/agent-avatar-cache";
 import { queryKeys } from "@/features/workspace/model/query-keys";
-import { showsOnline } from "@/features/workspace/model/server-status";
+import { chatServer, showsOnline } from "@/features/workspace/model/server-status";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { useText } from "@/shared/lib/text";
 import { CHANNEL_ICONS, knownChannelIcon } from "../model/channel-icons";
@@ -138,7 +138,7 @@ function ChannelImage({
   const { channelStore } = useMobileWorkspaceActions();
   const queryScope = useQueryScope();
   const online = useMobileWorkspaceSelector((current) =>
-    current.servers.some((server) => server.id === serverId && showsOnline(server)),
+    showsOnline(chatServer(current, serverId)),
   );
   const image = useQuery({
     queryKey: queryKeys.channelImage(queryScope, serverId, channelId, imageUrl),

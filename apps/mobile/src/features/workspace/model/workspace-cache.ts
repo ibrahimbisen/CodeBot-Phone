@@ -3,9 +3,11 @@ import {
   type AvatarColor,
   type ChannelPage,
   type ChannelSummary,
+  type ChatGuestView,
   type ConversationPage,
   decodeChannelPage,
   decodeChannelSummaries,
+  decodeChatGuestView,
   isAvatarColor,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
   type SidebarLayoutSnapshot,
@@ -30,6 +32,7 @@ interface CachedServer {
   capabilities: readonly string[] | null;
   drawer: DrawerSnapshot | null;
   channels: { channels: ChannelSummary[]; pages: ChannelPage[] } | null;
+  invited?: ChatGuestView | null;
 }
 
 export interface WorkspaceCache {
@@ -110,6 +113,15 @@ function decodeCachedChannels(value: unknown): CachedServer["channels"] {
   }
 }
 
+function decodeCachedInvited(value: unknown): ChatGuestView | null {
+  if (!value) return null;
+  try {
+    return decodeChatGuestView(value);
+  } catch {
+    return null;
+  }
+}
+
 function decodeCachedArchive(value: unknown): CachedServer["archive"] {
   if (!isDynamicRecord(value) || !Array.isArray(value.agents) || !Array.isArray(value.channels)) return null;
   return value.agents.every(isString) && value.channels.every(isString)
@@ -136,6 +148,7 @@ function decodeCachedServer(value: unknown): CachedServer {
     capabilities: Array.isArray(capabilities) && capabilities.every(isString) ? capabilities : null,
     drawer: decodeDrawerSnapshot(value.drawer),
     channels: decodeCachedChannels(value.channels),
+    invited: decodeCachedInvited(value.invited),
   };
 }
 

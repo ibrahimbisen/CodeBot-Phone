@@ -6,6 +6,7 @@ type UseNotificationTaps = (
   open: (target: NotificationTarget) => void,
   onScreen: (target: NotificationTarget) => boolean,
   openWorkflow: (target: WorkflowTarget) => void,
+  openInvitations: () => void,
 ) => void;
 
 function load(): { installNotificationHandler: () => void; useNotificationTaps: UseNotificationTaps } {
