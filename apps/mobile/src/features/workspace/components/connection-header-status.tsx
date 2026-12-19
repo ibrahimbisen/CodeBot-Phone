@@ -7,8 +7,6 @@ import { AnimatedCounter } from "@/features/workspace/components/connection-coun
 import { ConnectionStatusReveal } from "@/features/workspace/components/connection-status-reveal";
 import { useLiveServerRecovery } from "@/features/workspace/context/server-recovery-countdown";
 import {
-  HOST_ASLEEP_DETAIL,
-  HOST_ASLEEP_TITLE,
   recoveryAttempt,
   recoveryCountdown,
   serverStatusLabel,
@@ -26,12 +24,12 @@ function StatusText({ server: shown }: { server: MobileServer }) {
   const reconnecting = recovery && recovery.phase !== "online" && recovery.phase !== "suspended";
   const asleep = reconnecting && server.hostOffline === true;
   const title = asleep
-    ? HOST_ASLEEP_TITLE
+    ? t("mobile.workspace.status.hostAsleepTitle")
     : reconnecting
       ? t("mobile.workspace.status.reconnecting")
       : serverStatusLabel(server, t);
   const detail = asleep
-    ? HOST_ASLEEP_DETAIL
+    ? t("mobile.workspace.status.hostAsleepDetail")
     : reconnecting
     ? t("mobile.workspace.status.attempt", { attempt: recoveryAttempt(recovery), limit: REMOTE_RETRY_LIMIT })
     : server.connectionMessage && sourceText(server.connectionMessage);

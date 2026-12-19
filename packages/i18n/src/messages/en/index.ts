@@ -23,6 +23,7 @@ import { messages as dialog } from "./dialog";
 import { messages as explorerArea } from "./explorer";
 import { messages as extension } from "./extension";
 import { messages as files } from "./files";
+import { messages as guestChat } from "./guest-chat";
 import { messages as importAgent } from "./import";
 import { messages as island } from "./island";
 import { messages as livePages } from "./livePages";
@@ -38,6 +39,7 @@ import { messages as messaging } from "./messaging";
 import { messages as notification } from "./notification";
 import { messages as onboarding } from "./onboarding";
 import { messages as panelArea } from "./panel";
+import { messages as people } from "./people";
 import { messages as plugin } from "./plugin";
 import { messages as preview } from "./preview";
 import { messages as projectArea } from "./project";
@@ -98,6 +100,7 @@ export const en = {
   ...preview,
   ...browser,
   ...marketplace,
+  ...people,
   ...plugin,
   ...customProvider,
   ...update,
@@ -113,6 +116,7 @@ export const en = {
   ...usage,
   ...sidebar,
   ...channel,
+  ...guestChat,
   ...workflow,
   ...agent,
   ...agentTemplate,

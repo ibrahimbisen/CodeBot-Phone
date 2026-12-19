@@ -16,10 +16,6 @@ const LABELS = {
   error: "mobile.workspace.status.error",
 } as const satisfies Record<MobileServerState, MobileTextKey>;
 
-/** English only for now: the shared message catalog is a copy of the Mac app repository. */
-export const HOST_ASLEEP_TITLE = "Your computer is asleep or offline";
-export const HOST_ASLEEP_DETAIL = "CodeBot connects when it wakes up.";
-
 export function showsOnline(server: Pick<MobileServer, "state" | "resuming"> | undefined): boolean {
   return server?.state === "online" || server?.resuming === true;
 }

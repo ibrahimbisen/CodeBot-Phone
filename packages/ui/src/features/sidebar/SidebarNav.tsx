@@ -5,6 +5,7 @@ import { SidebarChannelRow } from "./SidebarChannelRow";
 import { SidebarChatOrderSubmenu } from "./SidebarChatOrderSubmenu";
 import { SidebarEmptyState } from "./SidebarEmptyState";
 import { SidebarHiddenGroup } from "./SidebarHiddenGroup";
+import { SidebarInvitationCard } from "./SidebarInvitationCard";
 import { SidebarPinnedGroup } from "./SidebarPinnedGroup";
 import { SidebarSectionList } from "./SidebarSectionList";
 import { SidebarUnreadGroup, SidebarWaitingGroup } from "./SidebarWaitingGroup";
@@ -29,6 +30,7 @@ export function SidebarNav() {
     setListFilter,
     shownPeople,
     startCreateSection,
+    topChats,
     unreadChats,
     updateSidebarNativeDrag,
     userHiddenAgentList,
@@ -39,6 +41,7 @@ export function SidebarNav() {
     resolvedPinnedItems().length === 0 &&
     waitingChats().length === 0 &&
     unreadChats().length === 0 &&
+    topChats().length === 0 &&
     filteredChats().length === 0;
   return (
     <nav
@@ -72,9 +75,25 @@ export function SidebarNav() {
         >
           <SidebarEmptyState />
         </Show>
+        <For each={props.invitations}>
+          {(invitation) => (
+            <SidebarInvitationCard
+              invitation={invitation}
+              onAccept={() => props.onAcceptInvitation?.(invitation.inviteId)}
+              onDecline={() => props.onDeclineInvitation?.(invitation.inviteId)}
+            />
+          )}
+        </For>
         <SidebarPinnedGroup />
         <SidebarWaitingGroup />
         <SidebarUnreadGroup />
+        <Show when={topChats().length > 0}>
+          <div class="sidebar-chat-group sidebar-top-chats">
+            <For each={topChats()}>
+              {(chat) => (chat.kind === "channel" ? <SidebarChannelRow channel={chat.channel} top /> : null)}
+            </For>
+          </div>
+        </Show>
         <SidebarSectionList />
         <SidebarHiddenGroup />
         <Show when={props.showingArchivedChannels}>

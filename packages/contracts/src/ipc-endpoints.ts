@@ -286,11 +286,17 @@ import type {
 import type {
   Channel,
   ChannelCommand,
+  ChannelGuests,
+  ChannelGuestsInput,
+  ChannelInvites,
+  ChannelInvitesInput,
   ChannelPage,
   ChannelReadInput,
   ChannelSummary,
   ChannelTypingInput,
+  ChatGuestView,
   DeleteChannelMessageInput,
+  ServerGuests,
   SetChannelImageInput,
   SetChannelPeopleInput,
   TeamPerson,
@@ -312,6 +318,7 @@ import type {
 } from "./ipc-claude-settings";
 import type { ClaudeUserSetupSetting } from "./ipc-claude-user-setup";
 import type { CloudSyncConnectInput, CloudSyncStatus } from "./ipc-cloud-sync";
+import type { ReadSubagentTranscriptInput, StopSubagentsInput, SubagentTranscript } from "./ipc-conversation-subagents";
 import type {
   CancelMessageLinkInput,
   ConversationFileSearchPage,
@@ -1123,6 +1130,7 @@ export const IPC_ENDPOINTS = {
     setExtent: request<AgentDockExtent | null, void>()("agent-dock:set-extent"),
     setXWayland: request<SetAgentDockXWaylandInput, void>()("agent-dock:set-xwayland"),
     closeChat: event<undefined>()("agent-dock:close-chat"),
+    chatChanged: event<undefined>()("agent-dock:chat-changed"),
     listDisplays: request<undefined, AgentDockDisplayInfo[]>()("agent-dock:list-displays"),
     drag: request<AgentDockDragPhase, void>()("agent-dock:drag"),
     moved: event<AgentDockOffset>()("agent-dock:moved"),
@@ -1752,6 +1760,10 @@ export const IPC_ENDPOINTS = {
       "agent:channels:set-people",
     ),
     channelTyping: scopedRequest<ChannelTypingInput, void>()("agent:channels:typing"),
+    channelInvites: scopedRequest<ChannelInvitesInput, ChannelInvites>()("agent:channels:invites"),
+    channelGuests: scopedRequest<ChannelGuestsInput, ChannelGuests>()("agent:channels:guests"),
+    serverGuests: scopedQuery<ServerGuests>()("agent:channels:server-guests"),
+    chatGuestView: scopedQuery<ChatGuestView>()("agent:channels:guest-view"),
     clearChannelContext: scopedRequest<string, void>()("agent:channels:clear-context"),
     deleteChannelHistory: scopedRequest<string, void>()("agent:channels:delete-history"),
     compactChannelContext: scopedRequest<string, void>()("agent:channels:compact-context"),
@@ -1846,6 +1858,10 @@ export const IPC_ENDPOINTS = {
     updateQueuedMessage: scopedRequest<UpdateQueuedMessageInput, void>()("agent:update-queued-message"),
     reorderQueue: scopedRequest<ReorderQueueInput, void>()("agent:reorder-queue"),
     interrupt: scopedRequest<InterruptTurnInput, void>()("agent:interrupt"),
+    stopSubagents: scopedRequest<StopSubagentsInput, void>()("agent:stop-subagents"),
+    readSubagentTranscript: scopedRequest<ReadSubagentTranscriptInput, SubagentTranscript>()(
+      "agent:read-subagent-transcript",
+    ),
     clearContext: scopedRequest<string, void>()("agent:clear-context"),
     deleteHistory: scopedRequest<string, void>()("agent:delete-history"),
     compactContext: scopedRequest<string, void>()("agent:compact-context"),
