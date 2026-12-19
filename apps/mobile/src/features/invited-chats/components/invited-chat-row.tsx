@@ -32,7 +32,9 @@ export const InvitedChatRow = memo(function InvitedChatRow({ serverId }: { serve
           ? t("guest-chat.waiting.title", { host: hostName })
           : phase === "failed"
             ? t("guest-chat.failed.title")
-            : t("guest-chat.row.preview", { host: hostName });
+            : host
+              ? t("guest-chat.row.preview", { host: host.name })
+              : t("guest-chat.connecting");
   const label = [
     t("guest-chat.row.label", { name, host: hostName }),
     unread ? t("mobile.channel.list.unread", { count: channel?.unreadCount ?? 0 }) : null,

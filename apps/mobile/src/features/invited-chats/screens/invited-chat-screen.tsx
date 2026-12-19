@@ -107,7 +107,7 @@ function OpenInvitedChat({
   for (const { author } of messages)
     if (author.kind === "member" && !names.has(author.id)) names.set(author.id, author.name);
   const nameOf = (memberId: string) => names.get(memberId) ?? t("mobile.chat.speaker.memberFallback");
-  const chatOf = t("chat-invitations.chat.header", { name: hostName });
+  const chatOf = t("chat-invitations.chat.header", { name: hostName.split(" ")[0] || hostName });
   const menu: MenuAction[] = [
     {
       id: "people",
