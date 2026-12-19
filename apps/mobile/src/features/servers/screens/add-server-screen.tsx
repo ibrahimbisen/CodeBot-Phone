@@ -66,11 +66,13 @@ export function AddServerScreen({
 } = {}) {
   const { t, format, errorDetails, sourceText } = useText();
   const [foreground, accentForeground, success] = useThemeColor(["foreground", "accent-foreground", "success"]);
-  const { addRemoteServer, servers, teamDirectory } = useMobileWorkspace();
+  const { addRemoteServer, servers, invitedServers, teamDirectory } = useMobileWorkspace();
   const { session } = useMobileSession();
   const inviteLinks = { selfHostedApiOrigin: selfHostedApiOrigin(session?.apiUrl) };
   const [joinedId, setJoinedId] = useState<string | null>(null);
-  const joinedServer = useLiveServerRecovery(servers.find((server) => server.id === joinedId));
+  const joinedServer = useLiveServerRecovery(
+    servers.find((server) => server.id === joinedId) ?? invitedServers.find((server) => server.id === joinedId),
+  );
   const [inviteLink, setInviteLink] = useState(initialInvite);
   const [request, setRequest] = useState(() => {
     const url = normalizeInviteUrl(initialInvite, inviteLinks);

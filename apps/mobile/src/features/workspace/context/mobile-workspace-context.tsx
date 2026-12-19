@@ -2502,12 +2502,16 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         directoryGeneration.current += 1;
         directoryRefresh.invalidate();
         removedServers.current.delete(host.hostId);
-        setServers((current) => [
+        const invited = isInvitedChatHost(host, undefined);
+        const place = invited ? setInvitedServers : setServers;
+        place((current) => [
           ...current.filter((server) => server.id !== host.hostId),
           serverFromHost(host, "remote"),
         ]);
-        startupFallback.current = false;
-        setActiveServerId(host.hostId);
+        if (!invited) {
+          startupFallback.current = false;
+          setActiveServerId(host.hostId);
+        }
         void refreshHosts().catch(() => undefined);
         return host.hostId;
       },
