@@ -1,5 +1,5 @@
-import { sourceText } from "@codebot/i18n/source";
 import { MOBILE_ATTACHMENT_BYTES } from "@codebot/team-client/remote-peer";
+import { isConnectionStop } from "@/features/workspace/model/connection-waits";
 import type { ChatAttachment } from "../components/use-chat-attachments";
 import {
   type DecodedOutbox,
@@ -488,7 +488,7 @@ export class OutboxStore {
       this.update(clientMessageId, { state: "failed", repeatSafe: false, error: null });
     } else if (!this.online.has(message.target.serverId)) {
       this.update(clientMessageId, { state: "waiting", error: null });
-    } else if (stoppedBeforeSend(error) && this.retryNotSentLater(clientMessageId)) {
+    } else if (stoppedByConnection(error) && this.retryNotSentLater(clientMessageId)) {
       this.update(clientMessageId, { state: "waiting", error: null });
     } else {
       this.notSentAttempts.delete(clientMessageId);
@@ -558,8 +558,8 @@ function notSentRetryDelay(attempt: number): number {
   return Math.min(NOT_SENT_RETRY_FIRST_MS * 2 ** attempt, NOT_SENT_RETRY_MAX_MS);
 }
 
-function stoppedBeforeSend(error: unknown): boolean {
-  return error instanceof Error && error.message === sourceText("error.remote.selectedServerOffline");
+function stoppedByConnection(error: unknown): boolean {
+  return error instanceof Error && isConnectionStop(error);
 }
 
 function removable(message: OutboxMessage): boolean {

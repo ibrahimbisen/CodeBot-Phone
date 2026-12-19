@@ -21,13 +21,12 @@ import { RemoteTeamTransport, type RemoteTeamTransportRef } from "./remote-team-
 
 const QUIET_RESUME_MS = 5_000;
 
-function endsQuietResume(status: RemoteRecoveryStatus): boolean {
-  return (
-    status.phase === "online" ||
-    status.phase === "suspended" ||
-    status.phase === "cooldown" ||
-    (status.phase === "waiting" && status.attempt > 0)
-  );
+type QuietReason = "return" | "start" | "drop";
+
+function endsQuietResume(status: RemoteRecoveryStatus, reason: QuietReason): boolean {
+  if (status.phase === "online" || status.phase === "suspended") return true;
+  if (reason === "drop") return false;
+  return status.phase === "cooldown" || (status.phase === "waiting" && status.attempt > 0);
 }
 
 export interface ServerConnectionHandle {
@@ -92,6 +91,8 @@ export const ServerConnection = memo(function ServerConnection({
   const inactiveSince = useRef<number | null>(null);
   const lastStatus = useRef<{ status: RemoteRecoveryStatus; failure: RemoteConnectionFailure | null } | null>(null);
   const resuming = useRef(false);
+  const quietReason = useRef<QuietReason>("return");
+  const droppedAt = useRef<number | null>(null);
   const resumeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const resumeOnReturn = useRef(false);
   const onStatusRef = useRef(onStatus);
@@ -112,6 +113,7 @@ export const ServerConnection = memo(function ServerConnection({
     quietStartUsed.current = true;
     if (last && (last.status.phase !== "connecting" || last.status.attempt > 1)) return;
     resuming.current = true;
+    quietReason.current = "start";
     resumeTimer.current = setTimeout(endResume, QUIET_RESUME_MS);
     if (last) onStatusRef.current(hostId, last.status, last.failure, true);
   }, [hostId, endResume]);
@@ -210,8 +212,25 @@ export const ServerConnection = memo(function ServerConnection({
             `${hostId} recovery ${status.phase}, attempt ${status.attempt}${status.phase !== "connecting" && status.remainingSeconds ? `, retry in ${status.remainingSeconds} s` : ""}`,
           );
         }
-        if (status.phase === "online") failure = null;
-        if (resuming.current && endsQuietResume(status)) {
+        const dropped = lastStatus.current?.status.phase === "online" && status.phase !== "online";
+        if (dropped) droppedAt.current = Date.now();
+        if (dropped && activeRef.current && !resuming.current && status.phase !== "suspended") {
+          resuming.current = true;
+          quietReason.current = "drop";
+          clearTimeout(resumeTimer.current);
+          resumeTimer.current = setTimeout(endResume, QUIET_RESUME_MS);
+        }
+        if (status.phase === "online") {
+          if (droppedAt.current !== null)
+            supportLog.add(
+              "info",
+              "connection",
+              `${hostId} is back after ${Date.now() - droppedAt.current} ms${failure ? `; the drop: ${failure.message}${failure.reference ? ` [${failure.reference}]` : ""}` : ""}`,
+            );
+          droppedAt.current = null;
+          failure = null;
+        }
+        if (resuming.current && endsQuietResume(status, quietReason.current)) {
           clearTimeout(resumeTimer.current);
           resumeTimer.current = undefined;
           resuming.current = false;
@@ -253,6 +272,7 @@ export const ServerConnection = memo(function ServerConnection({
       if (resumeOnReturn.current) {
         resumeOnReturn.current = false;
         resuming.current = true;
+        quietReason.current = "return";
         resumeTimer.current = setTimeout(endResume, QUIET_RESUME_MS);
         const last = lastStatus.current;
         if (last && last.status.phase !== "online") onStatusRef.current(hostId, last.status, last.failure, true);
