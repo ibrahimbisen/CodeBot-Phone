@@ -115,6 +115,58 @@ function agentLiveActivityLayout(
       avatar(size)
     );
   /**
+   * The `.small` activity family: CarPlay, the Apple Watch Smart Stack and the Mac menu bar. A driver must read it at
+   * a glance: three lines of large, high-contrast text (who, the state, one short line), no buttons or links, and no
+   * timers that change each second. The tap opens the app through `widgetURL`.
+   */
+  const glance = () => {
+    const dark = environment.colorScheme !== "light";
+    const stateColor = waitSymbol && !stale ? tint : bannerTint;
+    const textColor = dark ? "#FFFFFF" : "#000000";
+    const lineColor = dark ? "#EBEBF5" : "#3C3C43";
+    const computers = props.computers ?? [];
+    const crewTotal =
+      computers.reduce((total, computer) => total + computer.agentCount, 0) + (props.computersMoreAgents ?? 0);
+    const crewMode = !stale && props.mode === "working" && computers.length > 0;
+    const name =
+      crewMode && crewTotal > 1 ? `${crewTotal} agents` : stale && props.computers ? props.appName : props.title;
+    const line = crewMode && crewTotal > 1 ? props.title : detail;
+    return (
+      <VStack
+        alignment="leading"
+        spacing={2}
+        modifiers={[padding({ horizontal: 12, vertical: 8 }), widgetURL(props.tapUrl)]}
+      >
+        <HStack spacing={8}>
+          {avatar(26)}
+          <Text
+            modifiers={[
+              font({ size: 17, weight: "bold" }),
+              foregroundStyle(textColor),
+              lineLimit(1),
+              privacySensitive(),
+            ]}
+          >
+            {name}
+          </Text>
+          <Spacer />
+        </HStack>
+        <HStack spacing={5}>
+          <Image systemName={props.symbol} color={stateColor} size={15} />
+          <Text modifiers={[font({ size: 16, weight: "semibold" }), foregroundStyle(stateColor), lineLimit(1)]}>
+            {label}
+          </Text>
+          <Spacer />
+        </HStack>
+        {line ? (
+          <Text modifiers={[font({ size: 15 }), foregroundStyle(lineColor), lineLimit(1), privacySensitive()]}>
+            {line.replace(/[*_`#>~[\]]/g, "")}
+          </Text>
+        ) : null}
+      </VStack>
+    );
+  };
+  /**
    * The summary modes with the new data: the working agents grouped by computer, each with its dev servers.
    * (Crew-spec: ~/CodeBot-Work/live-activity-looks/crew-spec.md.) Without `computers`, an older Mac app, the other
    * layout below draws `rows`.
@@ -443,7 +495,7 @@ function agentLiveActivityLayout(
     );
     return {
       banner: card,
-      bannerSmall: card,
+      bannerSmall: glance(),
       compactLeading: (
         <HStack spacing={-8} modifiers={[padding({ leading: 6 }), widgetURL(props.tapUrl)]}>
           {flat.slice(0, 3).map((agent, index) => photo(agent.avatar, 20, `${index}:${agent.id}`))}
@@ -645,39 +697,7 @@ function agentLiveActivityLayout(
         {actions(false)}
       </VStack>
     ),
-    bannerSmall: (
-      <VStack
-        alignment="leading"
-        spacing={6}
-        modifiers={[padding({ horizontal: 12, vertical: 10 }), widgetURL(props.tapUrl)]}
-      >
-        <HStack>
-          {status(waitSymbol ? tint : islandTint)}
-          <Spacer />
-          <Text modifiers={[font({ size: 12, weight: "medium" }), foregroundStyle(secondary)]}>{props.appName}</Text>
-        </HStack>
-        {agents.length > 0 ? (
-          agentList(2, 22)
-        ) : (
-          <HStack alignment="top" spacing={10}>
-            {avatar(40)}
-            <VStack alignment="leading" spacing={1}>
-              {title(15)}
-              <Text
-                markdownEnabled={!stale && props.detailMarkdown === true}
-                modifiers={[font({ size: 13 }), foregroundStyle(secondary), lineLimit(2), privacySensitive()]}
-              >
-                {detail}
-              </Text>
-              {props.footer && !stale ? (
-                <Text modifiers={[font({ size: 12 }), foregroundStyle(secondary), lineLimit(1)]}>{props.footer}</Text>
-              ) : null}
-            </VStack>
-            <Spacer />
-          </HStack>
-        )}
-      </VStack>
-    ),
+    bannerSmall: glance(),
     compactLeading: (
       <HStack modifiers={[padding({ leading: 6 }), widgetURL(props.tapUrl)]}>
         {agents.length > 0 ? photos(20) : islandAvatar(22)}
