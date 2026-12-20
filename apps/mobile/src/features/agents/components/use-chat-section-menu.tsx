@@ -1,12 +1,14 @@
 import { SIDEBAR_UNASSIGNED_SECTION_ID, sidebarFolderParents, sidebarFolderPath } from "@codebot/contracts/ipc";
 import { Link, router } from "expo-router";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useSidebarPlacements, useSidebarProjects } from "@/features/agents/components/use-agent-child-items";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import {
   useMobileWorkspaceReader,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { showsOnline } from "@/features/workspace/model/server-status";
+import { chatMenuPlace, withProjectFolders } from "@/features/workspace/model/sidebar-layout";
 import type { MenuAction } from "@/shared/components/menu-view";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
@@ -31,7 +33,17 @@ export function useChatSectionMenu(serverId: string, chatId: string) {
     const name = id === SIDEBAR_UNASSIGNED_SECTION_ID ? t("mobile.agent.section.unassigned") : names.get(id);
     return name ? [{ id, name }] : [];
   });
-  const assigned = layout?.agentAssignments[chatId] ?? SIDEBAR_UNASSIGNED_SECTION_ID;
+  const projects = useSidebarProjects(serverId, online);
+  const placements = useSidebarPlacements(serverId, online);
+  const shown = useMemo(
+    () => withProjectFolders(layout ?? null, projects, [chatId], placements, [chatId]),
+    [layout, projects, placements, chatId],
+  );
+  const place = chatMenuPlace(layout, shown, chatId);
+  const assigned = place.sectionId;
+  // A chat in a project: the menu shows the project as its place. The project is not a folder of the host, so the
+  // menu cannot move a chat into it.
+  const projectEntry = place.projectName === null ? null : { id: place.sectionId, name: place.projectName };
   async function assign(sectionId: string) {
     if (disabled || pending.current || !sections.some((section) => section.id === sectionId)) return;
     pending.current = true;
@@ -65,6 +77,17 @@ export function useChatSectionMenu(serverId: string, chatId: string) {
           image: "folder",
           attributes: { disabled },
           subactions: [
+            ...(projectEntry
+              ? [
+                  {
+                    id: `project:${projectEntry.id}`,
+                    title: projectEntry.name,
+                    image: "folder" as const,
+                    state: "on" as const,
+                    attributes: { disabled: true },
+                  },
+                ]
+              : []),
             ...sections.map((section) => ({
               id: `section:${section.id}`,
               title: section.name,
@@ -87,6 +110,11 @@ export function useChatSectionMenu(serverId: string, chatId: string) {
     },
     menu: layout ? (
       <Link.Menu icon="folder" title={t("mobile.agent.section.moveTo")}>
+        {projectEntry ? (
+          <Link.MenuAction key={projectEntry.id} icon="folder" isOn disabled onPress={() => undefined}>
+            {projectEntry.name}
+          </Link.MenuAction>
+        ) : null}
         {sections.map((section) => (
           <Link.MenuAction
             key={section.id}

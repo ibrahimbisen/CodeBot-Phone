@@ -40,6 +40,13 @@ const PINNED_ENTER = FadeIn.duration(180).easing(EASE_OUT).reduceMotion(ReduceMo
 const PINNED_EXIT = FadeOut.duration(140).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 const PINNED_COLUMNS = 4;
 const PINNED_PADDING_X = 12;
+/**
+ * The title of the pinned chats, like the "Pinned chats" group of the desktop sidebar (`sidebar.pinned.label`). Without
+ * it the pinned chats at the top look like chats in no folder. The mobile catalog has no key for it: packages/ are
+ * copies of the Mac app repository, so a key needs a change there. English only.
+ */
+export const PINNED_GROUP_TITLE = "Pinned";
+
 const TILE_REVEAL_STYLE = { width: "100%", alignItems: "center" } as const;
 
 const PinnedRevealContext = createContext<{ reveal: AgentListRevealState; index: number } | null>(null);
@@ -72,6 +79,13 @@ export function PinnedAgentsGrid({
     <Animated.View layout={animateLayout ? PINNED_LAYOUT : undefined}>
       {agents.length > 0 || children ? (
         <Animated.View exiting={PINNED_EXIT} style={{ width: "100%" }}>
+          <Typography.Paragraph
+            accessibilityRole="header"
+            className="text-muted"
+            style={[typeScale.caption, { paddingHorizontal: 16, paddingTop: 10 }]}
+          >
+            {PINNED_GROUP_TITLE}
+          </Typography.Paragraph>
           <View
             ref={dropTarget}
             collapsable={false}
@@ -80,7 +94,7 @@ export function PinnedAgentsGrid({
               flexWrap: "wrap",
               rowGap: 18,
               paddingHorizontal: PINNED_PADDING_X,
-              paddingTop: 14,
+              paddingTop: 8,
               paddingBottom: 18,
             }}
           >

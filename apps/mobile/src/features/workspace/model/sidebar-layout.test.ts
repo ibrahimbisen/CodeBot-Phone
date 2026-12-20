@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/shared/lib/text", () => ({ currentText: () => ({ t: mobileTranslateFor("en") }) }));
 
-import { mobileSidebarItems, withProjectFolders } from "./sidebar-layout";
+import { chatMenuPlace, mobileSidebarItems, withProjectFolders } from "./sidebar-layout";
 import type { MobileAgent } from "./workspace-types";
 
 const agent = (id: string) => ({ id, name: id, title: id }) as MobileAgent;
@@ -123,5 +123,32 @@ describe("chat places in a project", () => {
     const merged = withProject({ "chat:g1": { parentId: "project:gone", beforeSectionId: null } });
     expect(merged?.agentAssignments.g1).toBe("work");
     expect(withProject({})?.agentOrder).toEqual(["a1", "a3", "g1"]);
+  });
+});
+
+describe("chatMenuPlace", () => {
+  const withAgent = [{ id: "site", name: "Site", agentIds: ["p1"] }];
+
+  it("gives the project of a pinned agent in a project, not Unassigned", () => {
+    const shown = withProjectFolders(layout, withAgent, ["p1"], {}, ["p1"]);
+    expect(chatMenuPlace(layout, shown, "p1")).toEqual({ sectionId: "project:site", projectName: "Site" });
+  });
+
+  it("gives the project of a group chat that the desktop put in a project", () => {
+    const places: SidebarPlacements = { "chat:g9": { parentId: "project:site", beforeSectionId: null } };
+    const shown = withProjectFolders(layout, withAgent, ["g9"], places, ["g9"]);
+    expect(chatMenuPlace(layout, shown, "g9")).toEqual({ sectionId: "project:site", projectName: "Site" });
+  });
+
+  it("gives the folder of the host when the chat is in no project", () => {
+    const shown = withProjectFolders(layout, withAgent, ["a1"], {}, ["a1"]);
+    expect(chatMenuPlace(layout, shown, "a1")).toEqual({ sectionId: "work", projectName: null });
+  });
+
+  it("gives Unassigned only for a chat in no folder and no project, also for an older host", () => {
+    expect(chatMenuPlace(layout, layout, "free")).toEqual({ sectionId: "unassigned", projectName: null });
+    expect(chatMenuPlace(null, null, "a1")).toEqual({ sectionId: "unassigned", projectName: null });
+    const gone = { ...layout, agentAssignments: { a1: "deleted" } };
+    expect(chatMenuPlace(gone, gone, "a1")).toEqual({ sectionId: "unassigned", projectName: null });
   });
 });

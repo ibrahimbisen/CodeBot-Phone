@@ -201,6 +201,27 @@ export function mobileUnreadItems(
   return [{ kind: "unread", id: "unread", count: chats.length }, ...chats];
 }
 
+/**
+ * The place of one chat for its menu: its folder of the host or the project that holds it. `shown` is the layout of
+ * the list (with the project folders and the places of group chats). A pinned chat is not in the list, so its menu
+ * is the only place that tells its folder: it must not say "Unassigned" for a chat in a project.
+ */
+export function chatMenuPlace(
+  host: SidebarLayoutSnapshot | null | undefined,
+  shown: SidebarLayoutSnapshot | null | undefined,
+  chatId: string,
+): { sectionId: string; projectName: string | null } {
+  const placed = shown?.agentAssignments[chatId];
+  if (shown && placed && isProjectSectionId(placed) && shown.sections.some((section) => section.id === placed)) {
+    const name = sidebarFolderPath(shown, sidebarFolderParents(shown), placed).join(" / ");
+    if (name) return { sectionId: placed, projectName: name };
+  }
+  const assigned = host?.agentAssignments[chatId];
+  return assigned !== undefined && host?.sections.some((section) => section.id === assigned)
+    ? { sectionId: assigned, projectName: null }
+    : { sectionId: SIDEBAR_UNASSIGNED_SECTION_ID, projectName: null };
+}
+
 export function moveSidebarChat(
   layout: SidebarLayoutSnapshot,
   action: Extract<SidebarLayoutAction, { type: "move-agent" }>,
