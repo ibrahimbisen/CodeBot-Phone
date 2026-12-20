@@ -487,6 +487,24 @@ To upload, open Apple's Transporter app, sign in, add the `.ipa`, and select **D
 After Apple processes the build, select it in App Store Connect under **TestFlight** and assign
 it to a tester group. Upload is manual; the command does not run EAS Submit.
 
+### TestFlight build with Xcode only
+
+`scripts/mobile-testflight.sh` builds the IPA with App Store signing without EAS. It opens no window.
+Xcode makes the distribution certificate and the profiles of the app and its three extensions. For
+that, it needs an Apple account in Xcode > Settings > Accounts, or an App Store Connect API team key.
+
+```bash
+CODEBOT_APPLE_TEAM_ID=<team id> scripts/mobile-testflight.sh            # build the IPA only
+CODEBOT_APPLE_TEAM_ID=<team id> scripts/mobile-testflight.sh --upload   # build, then upload to TestFlight
+```
+
+To use an API key, also set `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_PATH` (the path of the `.p8`
+file). Keep these values out of the repository. The script replaces the team of `app.json` on the
+command line, so `app.json` does not change. The build number is the UTC time (`YYYYMMDDHHMM`), or
+`CODEBOT_IOS_BUILD_NUMBER`. The IPA goes to `~/Library/Caches/codebot-testflight`, or
+`CODEBOT_TESTFLIGHT_OUT`. When the export or the upload fails, the archive stays there; run the
+command again with `--use-archive` to skip the build.
+
 ### GitHub Actions TestFlight release
 
 The `Release iOS to TestFlight` workflow builds the selected `main` commit on a GitHub-hosted
