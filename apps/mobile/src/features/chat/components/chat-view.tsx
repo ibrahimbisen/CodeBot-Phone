@@ -1152,6 +1152,7 @@ export function ChatView({
                 foreground={foreground}
                 liquidGlassAvailable={liquidGlassAvailable}
                 topInset={insets.top}
+                scrimColor={chatBackground}
                 onBack={leaveConversation}
                 threadMenu={threadMenu}
                 hosted={hosted}
@@ -1441,7 +1442,9 @@ export function ChatView({
                         ? t("mobile.chat.question.answerPlaceholder")
                         : selection
                           ? t("mobile.chat.selection.describe")
-                          : undefined
+                          : target.kind === "channel"
+                            ? t("mobile.chat.composer.messageAgent", { name: target.name })
+                            : undefined
                     }
                     bottomInset={insets.bottom}
                     disabled={!canSend}

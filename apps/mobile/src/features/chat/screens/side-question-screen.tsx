@@ -225,6 +225,7 @@ function SideQuestionChat({ target }: { target: AgentChatTarget }) {
           foreground={foreground}
           liquidGlassAvailable={liquidGlassAvailable}
           topInset={insets.top}
+          scrimColor={background}
           onBack={leave}
         />
         <ChatMessageList

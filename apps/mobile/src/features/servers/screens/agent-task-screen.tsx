@@ -662,6 +662,7 @@ function AgentTaskChat({
           foreground={foreground}
           liquidGlassAvailable={liquidGlassAvailable}
           topInset={insets.top}
+          scrimColor={background}
           onBack={leaveTask}
         />
         <ChatMessageList

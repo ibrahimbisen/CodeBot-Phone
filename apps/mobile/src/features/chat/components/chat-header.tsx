@@ -13,6 +13,7 @@ import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { useBrowserFeature } from "@/features/browser/components/use-browser-feature";
 import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
 import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
+import { ChatTopScrim } from "@/features/chat/components/chat-top-scrim";
 import type { ChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
 import { useMessagePinsEnabled } from "@/features/chat/components/use-message-pins";
 import { useSplitDetailRoot } from "@/features/chat/components/use-split-detail-root";
@@ -21,7 +22,6 @@ import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-
 import { chatServer, showsOnline } from "@/features/workspace/model/server-status";
 import { useColumnWidth, useSplitLayout } from "@/shared/components/adaptive-split";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
-import { SheetScrollEdgeEffect } from "@/shared/components/sheet-scroll-edge-effect";
 import { toolbarMenuItems } from "@/shared/components/toolbar-menu-items";
 import { haptics } from "@/shared/lib/haptics";
 import { BAR_BUTTON_SIZE, NATIVE_BAR_BUTTON_TOP, NATIVE_BAR_HEIGHT, useBarTop } from "@/shared/lib/native-bar";
@@ -40,6 +40,7 @@ interface ChatHeaderProps {
   foreground: ViewStyle["backgroundColor"];
   liquidGlassAvailable: boolean;
   topInset: number;
+  scrimColor: ViewStyle["backgroundColor"];
   onBack: () => void;
   needsAction?: boolean;
   channelBrowser?: { agentId: string; agentIds: readonly string[]; tabId?: string } | null;
@@ -58,6 +59,7 @@ export const ChatHeader = memo(function ChatHeader({
   foreground,
   liquidGlassAvailable,
   topInset,
+  scrimColor,
   onBack,
   needsAction = false,
   channelBrowser = null,
@@ -440,9 +442,7 @@ export const ChatHeader = memo(function ChatHeader({
             </Stack.Toolbar.Menu>
           ) : null}
         </Stack.Toolbar>
-        <SheetScrollEdgeEffect
-          style={{ height: topInset + 82, left: 0, position: "absolute", right: 0, top: 0, zIndex: 10 }}
-        />
+        <ChatTopScrim topInset={topInset} color={scrimColor} />
         {verticalBar ? (
           <View
             className="absolute z-20 flex-row justify-center"
@@ -492,9 +492,7 @@ export const ChatHeader = memo(function ChatHeader({
         <View className="flex-1" />
         {deleteButton ?? trailingButtons}
       </View>
-      <SheetScrollEdgeEffect
-        style={{ height: topInset + 82, left: 0, position: "absolute", right: 0, top: 0, zIndex: 10 }}
-      />
+      <ChatTopScrim topInset={topInset} color={scrimColor} />
     </>
   );
 });
