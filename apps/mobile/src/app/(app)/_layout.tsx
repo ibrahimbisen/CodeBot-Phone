@@ -248,6 +248,19 @@ function AuthenticatedStack() {
     (target: OutsideTarget | null, chatOpened = false) => {
       outsideOpens.current += 1;
       const order = outsideOpens.current;
+      if (target?.people === "channel" && target.serverId) {
+        const { agentId: channelId, serverId } = target;
+        whenUnlocked(() => {
+          closeDrawer();
+          if (router.canDismiss()) router.dismissAll();
+          router.push({ pathname: "/channel/[channelId]", params: { channelId, serverId } });
+        });
+        return;
+      }
+      if (target?.people === "direct") {
+        openFromOutside(null, target.serverId);
+        return;
+      }
       if (!target?.serverId || !target.threadId) {
         openFromOutside(target?.agentId ?? null, target?.serverId ?? null);
         return;

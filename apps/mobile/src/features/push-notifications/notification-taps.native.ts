@@ -2,6 +2,7 @@ import { isString } from "@codebot/contracts/runtime-values";
 import type { PushNotificationKind } from "@codebot/team-client/push-notification-seal";
 import * as Notifications from "expo-notifications";
 import { useEffect, useRef } from "react";
+import { peoplePushTarget } from "@/features/workspace/model/outside-target";
 import { isInvitationData } from "./invitation-data";
 import { type NotificationTarget, SOUND_PREVIEW_KEY, type WorkflowTarget } from "./push-notifications-native.types";
 
@@ -77,9 +78,11 @@ function notificationTarget(notification: Notifications.Notification): Notificat
   if (!isString(agentId) || !agentId) return null;
   const serverId = data?.serverId;
   const threadId = data?.threadId;
+  const people = peoplePushTarget(data?.kind);
   return {
     agentId,
     serverId: isString(serverId) && serverId ? serverId : null,
     threadId: isString(threadId) && threadId ? threadId : null,
+    ...(people ? { people } : {}),
   };
 }

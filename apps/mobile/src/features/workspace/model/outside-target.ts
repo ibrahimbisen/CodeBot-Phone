@@ -2,6 +2,17 @@ export interface OutsideTarget {
   agentId: string;
   serverId: string | null;
   threadId: string | null;
+  /** A push of a message of a person: "channel" opens the group chat `agentId`, "direct" opens the server. */
+  people?: "channel" | "direct";
+}
+
+/** The kinds of the push of a message of a person (desktop `CHAT_PUSH_KIND`, `DIRECT_PUSH_KIND`). */
+export const PEOPLE_PUSH_KINDS = { "chat-message": "channel", "direct-message": "direct" } as const;
+
+export function peoplePushTarget(kind: unknown): OutsideTarget["people"] {
+  return typeof kind === "string" && Object.hasOwn(PEOPLE_PUSH_KINDS, kind)
+    ? PEOPLE_PUSH_KINDS[kind as keyof typeof PEOPLE_PUSH_KINDS]
+    : undefined;
 }
 
 export interface SideThreadDestination {
