@@ -956,8 +956,9 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     (serverId: string) => hasCapability(serverCapabilities.current, serverId, PUSH_NOTIFICATION_THREADS_CAPABILITY),
     [],
   );
+  const pushServers = useMemo(() => [...servers, ...invitedServers], [servers, invitedServers]);
   usePushNotifications({
-    servers,
+    servers: pushServers,
     serversReady: serverDirectoryState === "ready",
     foreground,
     directory,

@@ -31,6 +31,31 @@ interface ChannelThreads {
   id: string;
   archived?: boolean | undefined;
   threads?: readonly { threadId: string }[] | undefined;
+  members?: readonly unknown[] | undefined;
+  people?: readonly { memberId: string }[] | undefined;
+  talk?: string | undefined;
+}
+
+const DIRECT_AGENT_PREFIX = "direct:";
+
+export function directSender(agentId: string): string | null {
+  const sender = agentId.startsWith(DIRECT_AGENT_PREFIX) ? agentId.slice(DIRECT_AGENT_PREFIX.length) : "";
+  return sender || null;
+}
+
+export function personChat(channels: readonly ChannelThreads[], senderId: string, owner: boolean): string | null {
+  const plain = channels.filter(
+    (channel) =>
+      !channel.archived && channel.talk === "people" && !channel.members?.length && (channel.people?.length ?? 0) > 0,
+  );
+  const withSender = plain.find(
+    (channel) =>
+      (channel.people?.length ?? 0) <= 2 && channel.people?.some((person) => person.memberId === senderId) === true,
+  );
+  if (withSender) return withSender.id;
+  if (owner) return null;
+  const withOwner = plain.filter((channel) => channel.people?.length === 1);
+  return withOwner.length === 1 ? (withOwner[0]?.id ?? null) : null;
 }
 
 interface SideThread {

@@ -34,10 +34,12 @@ import {
 } from "@/features/workspace/context/mobile-workspace-context";
 import { findChatAgent } from "@/features/workspace/model/directory-agents";
 import {
+  directSender,
   knownSideThread,
   type OutsideTarget,
   type OutsideTargetSources,
   outsideDestination,
+  personChat,
   type SideThreadDestination,
   sideThreadDestination,
 } from "@/features/workspace/model/outside-target";
@@ -250,15 +252,41 @@ function AuthenticatedStack() {
       const order = outsideOpens.current;
       if (target?.people === "channel" && target.serverId) {
         const { agentId: channelId, serverId } = target;
+        const invited = workspace().invitedServers.some((server) => server.id === serverId);
         whenUnlocked(() => {
           closeDrawer();
           if (router.canDismiss()) router.dismissAll();
-          router.push({ pathname: "/channel/[channelId]", params: { channelId, serverId } });
+          if (invited) router.push({ pathname: "/invited-chat/[serverId]", params: { serverId } });
+          else router.push({ pathname: "/channel/[channelId]", params: { channelId, serverId } });
         });
         return;
       }
       if (target?.people === "direct") {
-        openFromOutside(null, target.serverId);
+        const { serverId } = target;
+        const senderId = directSender(target.agentId);
+        if (!serverId || !senderId) {
+          openFromOutside(null, serverId);
+          return;
+        }
+        const owner = workspace().servers.find((server) => server.id === serverId)?.role === "owner";
+        void targetSources
+          .channels(serverId)
+          .then(
+            (channels) => personChat(channels, senderId, owner),
+            () => null,
+          )
+          .then((channelId) => {
+            if (outsideOpens.current !== order) return;
+            if (!channelId) {
+              openFromOutside(null, serverId);
+              return;
+            }
+            whenUnlocked(() => {
+              closeDrawer();
+              if (router.canDismiss()) router.dismissAll();
+              router.push({ pathname: "/channel/[channelId]", params: { channelId, serverId } });
+            });
+          });
         return;
       }
       if (!target?.serverId || !target.threadId) {
@@ -298,7 +326,7 @@ function AuthenticatedStack() {
         });
       });
     },
-    [targetSources, openFromOutside, showChat, showThread, showsChat, closeDrawer],
+    [targetSources, openFromOutside, showChat, showThread, showsChat, closeDrawer, workspace],
   );
   useEffect(() => setLiveActivityNavigator(openTarget), [openTarget]);
   const onScreen = useCallback(
