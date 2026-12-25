@@ -25,6 +25,7 @@ function feltKey(kind: ChatBadge["kind"], wide: boolean): keyof typeof FELT {
   return wide ? "unread-wide" : "unread";
 }
 
+const WAIT_INK = "#141414";
 const LARGEST_BADGE_AVATAR = 54;
 /** `sidebar-felt-in` of the desktop: the badge grows in. */
 const BADGE_IN = new Keyframe({
@@ -92,17 +93,22 @@ export function ChatBadgeMark({
               style={{ position: "absolute", width, height }}
             />
             {badge.kind === "wait" ? (
+              // The desktop sidebar draws the sign of a wait in dark ink on the amber badge.
               badge.reason === "question" ? (
                 <Typography
-                  style={{ color: colors.cream, fontSize: Math.round(13 * scale), lineHeight: height }}
+                  style={{ color: WAIT_INK, fontSize: Math.round(13 * scale), lineHeight: height }}
                   className="font-extrabold"
                 >
                   ?
                 </Typography>
-              ) : badge.reason === "approval" ? (
-                <ShieldCheck color={colors.cream} size={Math.round(12 * scale)} strokeWidth={2.75} />
               ) : (
-                <MousePointer2 color={colors.cream} size={Math.round(12 * scale)} strokeWidth={2.75} />
+                <View>
+                  {badge.reason === "approval" ? (
+                    <ShieldCheck color={WAIT_INK} size={Math.round(12 * scale)} strokeWidth={2.75} />
+                  ) : (
+                    <MousePointer2 color={WAIT_INK} size={Math.round(12 * scale)} strokeWidth={2.75} />
+                  )}
+                </View>
               )
             ) : count > 0 ? (
               <Typography
