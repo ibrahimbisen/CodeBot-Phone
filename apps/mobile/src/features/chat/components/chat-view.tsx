@@ -28,6 +28,7 @@ import { ChatEndPullRing, useChatEndPull } from "@/features/chat/components/chat
 import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
 import { ChatHeader } from "@/features/chat/components/chat-header";
 import { ChatMessageList } from "@/features/chat/components/chat-message-list";
+import { ChatNewMessagesPill } from "@/features/chat/components/chat-new-messages-pill";
 import { ChatSyncStatus } from "@/features/chat/components/chat-sync-status";
 import type { ChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
 import type { ComposerContextMeter } from "@/features/chat/components/composer-context-ring";
@@ -43,6 +44,7 @@ import {
   type PendingChatMessage,
   presentChatMessages,
 } from "@/features/chat/model/chat-messages";
+import { newMessagesSince } from "@/features/chat/model/new-messages";
 import {
   answerlessTurnSummaries,
   finishedTurnSummaries,
@@ -634,6 +636,13 @@ export function ChatView({
     catchingUp,
   );
   const atLatest = motion.atLatest;
+  // The newest message that was on the screen. Messages after it are new while you read older ones.
+  const away = detached || !atLatest;
+  const seenNewestId = useRef<string | null>(null);
+  if (!away) seenNewestId.current = messages.at(-1)?.id ?? null;
+  const newCount = away ? newMessagesSince(messages, seenNewestId.current) : 0;
+  const [dismissedCount, setDismissedCount] = useState(0);
+  if (!away && dismissedCount !== 0) setDismissedCount(0);
   const showLatest = (pin: boolean) => {
     if (!detached || !showLatestMessages) {
       if (pin) motion.pinToLatest();
@@ -1258,14 +1267,22 @@ export function ChatView({
                 ) : null}
                 {!voiceOpen && (detached || !atLatest) && motion.historyVisible && messages.length > 0 ? (
                   <View className="absolute -top-14 self-center">
-                    <ChatGlassIconButton
-                      accessibilityLabel={t("mobile.chat.scrollToLatest")}
-                      fallbackBackground={fieldBackground}
-                      liquidGlassAvailable={liquidGlassAvailable}
-                      onPress={() => showLatest(true)}
-                    >
-                      <ArrowDown color={String(foreground)} size={22} />
-                    </ChatGlassIconButton>
+                    {newCount > dismissedCount ? (
+                      <ChatNewMessagesPill
+                        count={newCount}
+                        onPress={() => showLatest(true)}
+                        onDismiss={() => setDismissedCount(newCount)}
+                      />
+                    ) : (
+                      <ChatGlassIconButton
+                        accessibilityLabel={t("mobile.chat.scrollToLatest")}
+                        fallbackBackground={fieldBackground}
+                        liquidGlassAvailable={liquidGlassAvailable}
+                        onPress={() => showLatest(true)}
+                      >
+                        <ArrowDown color={String(foreground)} size={22} />
+                      </ChatGlassIconButton>
+                    )}
                   </View>
                 ) : null}
                 <View style={{ paddingLeft: insets.left, paddingRight: insets.right }}>

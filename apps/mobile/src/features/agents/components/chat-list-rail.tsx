@@ -3,20 +3,16 @@ import { Link } from "expo-router";
 import { memo, type ReactNode, useMemo } from "react";
 import { FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AgentUnreadBadge } from "@/features/agents/components/agent-unread-badge";
-import { AgentWaitBadge, agentListStateLabel } from "@/features/agents/components/agent-wait-badge";
+import { agentListStateLabel } from "@/features/agents/components/agent-wait-badge";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
+import { ChatAvatarMark } from "@/features/agents/components/chat-avatar-mark";
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
 import { useChatRowBackground } from "@/features/agents/components/chat-list-pane-context";
 import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
-import {
-  agentListWaitReason,
-  useAgentListActivity,
-  useAgentListUnreadCount,
-  useAgentListUnreadThreads,
-} from "@/features/workspace/components/use-agent-activity";
+import { useAgentAttention, useChannelWaitReason } from "@/features/workspace/components/use-chat-attention";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
 import { agentActivityMood } from "@/features/workspace/model/agent-activity";
+import { agentMark, channelMark } from "@/features/workspace/model/chat-attention";
 import type { MobileSidebarItem } from "@/features/workspace/model/sidebar-layout";
 import { useBarTop } from "@/shared/lib/native-bar";
 import { useText } from "@/shared/lib/text";
@@ -53,28 +49,22 @@ function railEntryKey(entry: RailEntry): string {
   return entry.key;
 }
 
-function RailUnreadDot() {
-  return <View pointerEvents="none" className="absolute top-1 right-1 size-2.5 rounded-full bg-accent" />;
-}
-
 const RailAgent = memo(function RailAgent({ agent }: { agent: MobileAgent }) {
   const { t } = useText();
   const background = useChatRowBackground(agent.id);
-  const unreadCount = useAgentListUnreadCount(agent.id);
-  const unreadThreads = useAgentListUnreadThreads(agent.id);
   const openLabel = t("mobile.agent.list.open", { name: agent.name });
-  const activity = useAgentListActivity(agent.id);
-  const waitReason = agentListWaitReason(activity);
+  const { activity, waitReason, working, unreadCount, unreadThreads, muted } = useAgentAttention(agent);
+  const mark = agentMark({ waitReason, working, unreadCount, unreadThreads, muted, place: "rail" });
   return (
     <Link href={{ pathname: "/chat/[agentId]", params: { agentId: agent.id, serverId: agent.serverId } }} asChild>
       <ChatLinkPressable
         chatId={agent.id}
         accessibilityRole="button"
-        accessibilityLabel={agentListStateLabel(t, openLabel, undefined, unreadCount, unreadThreads)}
+        accessibilityLabel={agentListStateLabel(t, openLabel, waitReason, unreadCount, unreadThreads)}
         className="size-14 items-center justify-center rounded-2xl"
         style={{ backgroundColor: background, borderCurve: "continuous" }}
       >
-        <View>
+        <ChatAvatarMark size={AVATAR_SIZE} mark={mark} background={background}>
           <BloubAvatar
             agentId={agent.id}
             serverId={agent.serverId}
@@ -84,15 +74,9 @@ const RailAgent = memo(function RailAgent({ agent }: { agent: MobileAgent }) {
             avatarUrl={agent.avatarUrl}
             size={AVATAR_SIZE}
             animateIdle={false}
-            rings
             activityMood={agentActivityMood(activity)}
           />
-          {waitReason ? (
-            <AgentWaitBadge reason={waitReason} size={16} />
-          ) : unreadCount > 0 || unreadThreads ? (
-            <AgentUnreadBadge count={unreadCount} avatarSize={AVATAR_SIZE} ringColor={background} />
-          ) : null}
-        </View>
+        </ChatAvatarMark>
       </ChatLinkPressable>
     </Link>
   );
@@ -111,6 +95,8 @@ const RailChannel = memo(function RailChannel({
   const background = useChatRowBackground(channel.id);
   const unread = channel.unreadCount > 0;
   const openLabel = t("mobile.channel.list.open", { name: channel.name });
+  const waitReason = useChannelWaitReason(serverId, channel.threads);
+  const mark = channelMark({ waitReason, unreadCount: channel.unreadCount, muted: false, place: "rail" });
   return (
     <Link href={{ pathname: "/channel/[channelId]", params: { channelId: channel.id, serverId } }} asChild>
       <ChatLinkPressable
@@ -122,8 +108,9 @@ const RailChannel = memo(function RailChannel({
         className="size-14 items-center justify-center rounded-2xl"
         style={{ backgroundColor: background, borderCurve: "continuous" }}
       >
-        <ChannelAvatar channel={channel} agents={agents} size={AVATAR_SIZE} serverId={serverId} />
-        {unread ? <RailUnreadDot /> : null}
+        <ChatAvatarMark size={AVATAR_SIZE} mark={mark} background={background}>
+          <ChannelAvatar channel={channel} agents={agents} size={AVATAR_SIZE} serverId={serverId} />
+        </ChatAvatarMark>
       </ChatLinkPressable>
     </Link>
   );

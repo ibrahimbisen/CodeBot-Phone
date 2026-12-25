@@ -4,9 +4,12 @@ import { router } from "expo-router";
 import { Typography } from "heroui-native";
 import { memo } from "react";
 import { View } from "react-native";
+import { AvatarRing, RowTint } from "@/features/agents/components/chat-avatar-mark";
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
 import { useChatRowBackground } from "@/features/agents/components/chat-list-pane-context";
 import { CHAT_ROW_AVATAR_SIZE, ChatRowHeading, ChatRowTime } from "@/features/agents/components/chat-row";
+import { useRowClock } from "@/features/workspace/components/use-chat-attention";
+import { unreadTimeLabel } from "@/features/workspace/model/chat-attention";
 import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
@@ -17,6 +20,7 @@ export const InvitedChatRow = memo(function InvitedChatRow({ serverId }: { serve
   const { t, format, sourceText } = useText();
   const invited = useInvitedChat(serverId);
   const rowBackground = useChatRowBackground(serverId);
+  const now = useRowClock((invited?.channel?.unreadCount ?? 0) > 0);
   if (!invited) return null;
   const { channel, host, name, phase } = invited;
   const offline = phase === "offline" || phase === "silent";
@@ -55,24 +59,38 @@ export const InvitedChatRow = memo(function InvitedChatRow({ serverId }: { serve
           className="min-h-17 w-full flex-row items-center gap-3.5 py-1"
           style={{ backgroundColor: rowBackground, opacity: pressed ? 0.58 : 1, paddingLeft: 15, paddingRight: 24 }}
         >
-          <HostedChatLogo
-            id={channel?.id ?? invited.chat.view?.channelId ?? serverId}
-            name={name}
-            icon={channel?.icon}
-            imageUrl={channel?.imageUrl}
-            host={host}
-            size={CHAT_ROW_AVATAR_SIZE}
-            serverId={serverId}
-            ringColor={rowBackground}
-            disconnected={offline}
-          />
+          {unread ? <RowTint tone="unread" /> : null}
+          <View style={{ width: CHAT_ROW_AVATAR_SIZE, height: CHAT_ROW_AVATAR_SIZE }}>
+            <View style={unread ? { transform: [{ scale: 0.86 }] } : undefined}>
+              <HostedChatLogo
+                id={channel?.id ?? invited.chat.view?.channelId ?? serverId}
+                name={name}
+                icon={channel?.icon}
+                imageUrl={channel?.imageUrl}
+                host={host}
+                size={CHAT_ROW_AVATAR_SIZE}
+                serverId={serverId}
+                ringColor={rowBackground}
+                disconnected={offline}
+              />
+            </View>
+            {unread ? <AvatarRing size={CHAT_ROW_AVATAR_SIZE} ring="unread" /> : null}
+          </View>
           <View className="min-w-0 flex-1 gap-0.5" style={offline ? { opacity: 0.6 } : undefined}>
             <ChatRowHeading
               name={name}
               title={host ? t("mobile.channel.guest.host", { name: host.name }) : ""}
-              leading={unread ? <View className="size-2.5 rounded-full bg-accent" /> : null}
+              quiet={!unread}
               trailing={
-                channel?.lastMessage ? <ChatRowTime label={formatUpdatedAt(channel.lastMessage.at, format)} /> : null
+                channel?.lastMessage ? (
+                  <ChatRowTime
+                    label={
+                      (unread ? unreadTimeLabel(channel.lastMessage.at, now) : null) ??
+                      formatUpdatedAt(channel.lastMessage.at, format)
+                    }
+                    unread={unread}
+                  />
+                ) : null
               }
             />
             <Typography.Paragraph className="text-text-secondary" numberOfLines={1} style={typeScale.chatDetail}>

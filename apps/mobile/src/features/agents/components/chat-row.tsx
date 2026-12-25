@@ -1,6 +1,8 @@
 import { Typography } from "heroui-native";
+import BellOff from "lucide-react-native/icons/bell-off";
 import type { ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
+import { useAttentionColors } from "@/features/agents/components/attention-colors";
 import { useTextScale } from "@/features/settings/model/text-size-store";
 import { typeScale } from "@/shared/lib/type-scale";
 
@@ -14,12 +16,19 @@ export function ChatRowHeading({
   title,
   leading,
   trailing,
+  quiet = false,
+  muted = false,
 }: {
   name: string;
   title: string;
   leading?: ReactNode;
   trailing: ReactNode;
+  /** A chat with nothing new and no work: its name is soft and not bold, as on the desktop. */
+  quiet?: boolean;
+  /** A bell sign after the name of a muted chat, as on the desktop. */
+  muted?: boolean;
 }) {
+  const colors = useAttentionColors();
   const textScale = useWindowDimensions().fontScale * useTextScale();
   return (
     <View className="flex-row items-center gap-2">
@@ -37,12 +46,17 @@ export function ChatRowHeading({
         }}
       >
         <Typography.Paragraph
-          className="font-semibold"
+          className={quiet ? "font-normal" : "font-semibold"}
           numberOfLines={1}
-          style={[typeScale.chatName, { flexShrink: 1 }]}
+          style={[typeScale.chatName, { flexShrink: 1 }, quiet ? { color: colors.readable } : null]}
         >
           {name}
         </Typography.Paragraph>
+        {muted ? (
+          <View style={{ alignSelf: "center" }}>
+            <BellOff color={colors.readable} size={14} strokeWidth={2} />
+          </View>
+        ) : null}
         {title ? (
           <Typography.Paragraph
             className="text-muted"
@@ -58,9 +72,13 @@ export function ChatRowHeading({
   );
 }
 
-export function ChatRowTime({ label }: { label: string }) {
+export function ChatRowTime({ label, unread = false }: { label: string; unread?: boolean }) {
+  const colors = useAttentionColors();
   return (
-    <Typography.Paragraph className="text-muted" style={typeScale.chatTime}>
+    <Typography.Paragraph
+      className={unread ? "font-semibold" : "text-muted"}
+      style={[typeScale.chatTime, unread ? { color: colors.unreadText } : null]}
+    >
       {label}
     </Typography.Paragraph>
   );

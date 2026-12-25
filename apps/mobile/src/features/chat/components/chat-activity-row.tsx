@@ -1,9 +1,12 @@
 import type { AvatarMood } from "@codebot/brand/bloub-avatar-motion";
+import { Typography } from "heroui-native";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { type ColorValue, Pressable, View } from "react-native";
 import Animated, { cubicBezier, Easing, ReduceMotion, withTiming } from "react-native-reanimated";
 import { BloubAvatarPreview } from "@/features/agents/components/bloub-avatar";
+import { useRunStart } from "@/features/workspace/components/use-chat-attention";
+import { elapsedLabel } from "@/features/workspace/model/attention-words";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
@@ -70,6 +73,21 @@ export interface ChatActivitySpec {
   animateAvatar: boolean;
   shimmer: boolean;
   onPress?: () => void;
+  /** The turn whose run time shows after 5 seconds. */
+  timedTurnId?: string | null;
+}
+
+/** How long the turn runs: nothing for the first 5 seconds, or when the computer gives no start time. */
+function useElapsedLabel(agent: ChatActivitySpec["agent"], turnId: string | null | undefined): string | null {
+  const startedAt = useRunStart(agent?.serverId ?? "", agent?.id ?? "", turnId, Boolean(agent && turnId));
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!startedAt) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, [startedAt]);
+  return startedAt && turnId ? elapsedLabel(now - Date.parse(startedAt)) : null;
 }
 
 export function ChatActivityRow({
@@ -85,6 +103,7 @@ export function ChatActivityRow({
   const reducedMotion = useReducedMotion();
   const [pressed, setPressed] = useState(false);
   const { onPress } = spec;
+  const elapsed = useElapsedLabel(spec.agent, spec.timedTurnId);
   return (
     <Animated.View entering={activityEntering} exiting={activityExiting}>
       <Pressable
@@ -132,6 +151,11 @@ export function ChatActivityRow({
               enabled={spec.shimmer}
             />
           </View>
+          {elapsed ? (
+            <Typography.Paragraph type="body-xs" style={{ color: muted, fontVariant: ["tabular-nums"] }}>
+              {elapsed}
+            </Typography.Paragraph>
+          ) : null}
           {onPress ? <ChevronRight size={16} color={muted} style={MIRROR_IN_RTL} /> : null}
         </Animated.View>
       </Pressable>

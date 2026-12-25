@@ -1,4 +1,4 @@
-import type { ChannelSummary, SidebarLayoutSnapshot } from "@codebot/contracts/ipc";
+import { agentNotificationLevelMap, type ChannelSummary, type SidebarLayoutSnapshot } from "@codebot/contracts/ipc";
 import type { MobileTextKey } from "@codebot/i18n/mobile";
 import { useQueryClient } from "@tanstack/react-query";
 import { GlassView } from "expo-glass-effect";
@@ -90,11 +90,11 @@ import { useAppDrawer } from "@/features/servers/components/app-drawer-shell";
 import { PlanLimitsHeaderButton } from "@/features/servers/components/plan-limits-header-button";
 import { usePlanLimits } from "@/features/servers/model/plan-limits";
 import { saveChatOrderPreference, useChatOrderPreference } from "@/features/settings/model/chat-order";
+import { useSyncedNotificationLevels } from "@/features/settings/model/notification-levels";
 import { ConnectionHeaderStatus } from "@/features/workspace/components/connection-header-status";
 import { useWaitingAgentIds } from "@/features/workspace/components/use-agent-activity";
 import { useHomeThreadState } from "@/features/workspace/components/use-home-thread-state";
-import { useUnreadAgentIds, useUnreadCounts } from "@/features/workspace/components/use-live-workspace";
-import { selectLiveState } from "@/features/workspace/components/use-live-workspace";
+import { selectLiveState, useUnreadAgentIds } from "@/features/workspace/components/use-live-workspace";
 import {
   type MobileAgent,
   type MobileWorkspaceActions,
@@ -102,6 +102,7 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { canAddChatPin } from "@/features/workspace/model/agent-pins";
+import { type FolderChat, folderUnread } from "@/features/workspace/model/chat-attention";
 import type { DropChange } from "@/features/workspace/model/chat-drag";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
@@ -692,29 +693,28 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     }
     return ids;
   }, [items, collapsedSectionIds]);
-  const unreadCounts = useUnreadCounts();
   useHomeThreadState(activeServer.id, activeAgentIds);
+  const serverLevels = useSyncedNotificationLevels((state) => state.servers[activeServer.id]);
   const folderUnreadKey = useMemo(() => {
     if (!collapsedSectionIds.size) return "[]";
     const unread = new Set(unreadAgentIds);
-    const counts = new Map<string, number>();
+    const levels = serverLevels ? agentNotificationLevelMap(serverLevels) : undefined;
+    const chats = new Map<string, FolderChat[]>();
     let folderIds: readonly string[] = [];
     for (const item of items) {
       if (item.kind === "waiting" || item.kind === "unread") folderIds = [];
       else if (item.kind === "section")
         folderIds = [...item.ancestorIds, item.id].filter((id) => collapsedSectionIds.has(id));
-      else {
-        const count =
-          item.kind === "channel"
-            ? item.channel.unreadCount
-            : unread.has(item.id)
-              ? Math.max(1, unreadCounts[item.id] ?? 1)
-              : 0;
-        if (count > 0) for (const folderId of folderIds) counts.set(folderId, (counts.get(folderId) ?? 0) + count);
+      else if (item.kind === "agent" || item.kind === "channel") {
+        const chat =
+          item.kind === "agent"
+            ? { id: item.id, unread: unread.has(item.id), muted: levels?.get(item.id) === "nothing" }
+            : { id: item.id, unread: item.channel.unreadCount > 0, muted: false };
+        for (const folderId of folderIds) chats.set(folderId, [...(chats.get(folderId) ?? []), chat]);
       }
     }
-    return JSON.stringify([...counts]);
-  }, [items, collapsedSectionIds, unreadAgentIds, unreadCounts]);
+    return JSON.stringify([...chats].map(([folderId, folderChats]) => [folderId, folderUnread(folderChats)]));
+  }, [items, collapsedSectionIds, unreadAgentIds, serverLevels]);
   const liveWorkState = useMobileWorkspaceSelector(selectLiveState);
   const readWorkingAgents = useCallback(
     () =>
@@ -744,7 +744,10 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     return JSON.stringify([...counts]);
   }, [items, collapsedSectionIds, workingAgentsKey, runningBadges]);
   const folderWorking = useMemo(() => new Map<string, number>(JSON.parse(folderWorkingKey)), [folderWorkingKey]);
-  const folderUnread = useMemo(() => new Map<string, number>(JSON.parse(folderUnreadKey)), [folderUnreadKey]);
+  const folderAttention = useMemo(
+    () => new Map<string, ReturnType<typeof folderUnread>>(JSON.parse(folderUnreadKey)),
+    [folderUnreadKey],
+  );
   const sidebarLayout = sidebar?.layout ?? null;
   const serverId = activeServer.id;
   const toggleSection = useCallback(
@@ -777,7 +780,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                 parentName={item.parentName}
                 custom={item.custom}
                 empty={item.empty}
-                unread={folderUnread.get(item.id) ?? 0}
+                unread={folderAttention.get(item.id)?.count ?? 0}
+                unreadMuted={folderAttention.get(item.id)?.muted ?? false}
+                unreadAgent={channelAgents.get(folderAttention.get(item.id)?.first ?? "")}
                 working={folderWorking.get(item.id) ?? 0}
                 depth={item.depth}
                 chatCount={item.chatCount}
@@ -834,7 +839,8 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       channelAgents,
       collapsedRowIds,
       collapsedSectionIds,
-      folderUnread,
+      folderAttention,
+      folderWorking,
       listReveal,
       rowOffset,
       toggleSection,

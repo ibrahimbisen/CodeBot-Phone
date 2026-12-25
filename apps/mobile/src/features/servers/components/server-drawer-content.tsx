@@ -10,13 +10,13 @@ import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Folder from "lucide-react-native/icons/folder";
 import GalleryVerticalEnd from "lucide-react-native/icons/gallery-vertical-end";
 import Globe from "lucide-react-native/icons/globe";
-import Shapes from "lucide-react-native/icons/shapes";
 import ListChecks from "lucide-react-native/icons/list-checks";
 import Monitor from "lucide-react-native/icons/monitor";
 import Pin from "lucide-react-native/icons/pin";
 import PinOff from "lucide-react-native/icons/pin-off";
 import Plus from "lucide-react-native/icons/plus";
 import Settings from "lucide-react-native/icons/settings";
+import Shapes from "lucide-react-native/icons/shapes";
 import Sparkles from "lucide-react-native/icons/sparkles";
 import Store from "lucide-react-native/icons/store";
 import UsersRound from "lucide-react-native/icons/users-round";
@@ -67,6 +67,7 @@ import { currentText, useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { typeScale } from "@/shared/lib/type-scale";
 import { DrawerHeaderBlur } from "./drawer-header-blur";
+import { ServerAttentionAvatar, ServerMarks } from "./server-attention-avatar";
 import { SERVER_AVATAR_CORNER_RATIO, ServerAvatar } from "./server-avatar";
 import { ServerDrawerIconButton } from "./server-drawer-icon-button";
 import { SERVER_ROW_HEIGHT, SortableServerList } from "./sortable-server-list";
@@ -334,51 +335,58 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
         : []),
     ];
     return (
-      <Pressable
-        key={serverItem.id}
-        accessibilityRole="button"
-        accessibilityState={{ selected }}
-        accessibilityLabel={`${serverItem.name}, ${serverLabel}, ${serverStatusLabel(serverItem, t)}`}
-        accessibilityActions={accessibilityActions}
-        onAccessibilityAction={(event) => {
-          const action = event.nativeEvent.actionName;
-          if (isServerExit(action)) confirmExit(serverItem, action);
-          if (isServerVisibility(action)) void changeVisibility(serverItem, action);
-          if (action === "moveUp") move(serverItem.id, listIndex - 1);
-          if (action === "moveDown") move(serverItem.id, listIndex + 1);
-        }}
-        className={`flex-row items-center gap-3 rounded-2xl px-3 ${selected ? "bg-control" : ""}`}
-        onPress={editing || serverItem.hidden ? undefined : () => onSelectServer(serverItem.id)}
-        delayLongPress={longPressDelay}
-        onLongPress={
-          editing
-            ? undefined
-            : () => {
-                if (menuActions(serverItem).length === 0) return;
-                void haptics.longPress();
-                if (isAndroid) menus.current.get(serverItem.id)?.show();
-              }
-        }
-        style={({ pressed }) => ({ height: SERVER_ROW_HEIGHT - 4, opacity: pressed ? 0.58 : 1, width })}
-      >
-        <ServerAvatar server={serverItem} size={SERVER_AVATAR_SIZE} />
-        <View className="min-w-0 flex-1">
-          <Typography.Paragraph
-            className={showsOnline(serverItem) ? "font-medium" : "font-medium text-text-secondary"}
-            numberOfLines={1}
-            style={typeScale.rowTitle}
+      <ServerMarks key={serverItem.id} server={serverItem}>
+        {({ mark, words }) => (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected }}
+            accessibilityLabel={`${serverItem.name}, ${serverLabel}, ${serverStatusLabel(serverItem, t)}${!selected && words ? `, ${words}` : ""}`}
+            accessibilityActions={accessibilityActions}
+            onAccessibilityAction={(event) => {
+              const action = event.nativeEvent.actionName;
+              if (isServerExit(action)) confirmExit(serverItem, action);
+              if (isServerVisibility(action)) void changeVisibility(serverItem, action);
+              if (action === "moveUp") move(serverItem.id, listIndex - 1);
+              if (action === "moveDown") move(serverItem.id, listIndex + 1);
+            }}
+            className={`flex-row items-center gap-3 rounded-2xl px-3 ${selected ? "bg-control" : ""}`}
+            onPress={editing || serverItem.hidden ? undefined : () => onSelectServer(serverItem.id)}
+            delayLongPress={longPressDelay}
+            onLongPress={
+              editing
+                ? undefined
+                : () => {
+                    if (menuActions(serverItem).length === 0) return;
+                    void haptics.longPress();
+                    if (isAndroid) menus.current.get(serverItem.id)?.show();
+                  }
+            }
+            style={({ pressed }) => ({ height: SERVER_ROW_HEIGHT - 4, opacity: pressed ? 0.58 : 1, width })}
           >
-            {serverItem.name}
-          </Typography.Paragraph>
-          <Typography.Paragraph
-            className={serverItem.state === "error" ? "text-danger-text" : "text-text-secondary"}
-            numberOfLines={1}
-            style={typeScale.caption}
-          >
-            {serverDetail(serverItem, t)}
-          </Typography.Paragraph>
-        </View>
-      </Pressable>
+            {selected ? (
+              <ServerAvatar server={serverItem} size={SERVER_AVATAR_SIZE} />
+            ) : (
+              <ServerAttentionAvatar server={serverItem} size={SERVER_AVATAR_SIZE} mark={mark} />
+            )}
+            <View className="min-w-0 flex-1">
+              <Typography.Paragraph
+                className={showsOnline(serverItem) ? "font-medium" : "font-medium text-text-secondary"}
+                numberOfLines={1}
+                style={typeScale.rowTitle}
+              >
+                {serverItem.name}
+              </Typography.Paragraph>
+              <Typography.Paragraph
+                className={serverItem.state === "error" ? "text-danger-text" : "text-text-secondary"}
+                numberOfLines={1}
+                style={typeScale.caption}
+              >
+                {serverDetail(serverItem, t)}
+              </Typography.Paragraph>
+            </View>
+          </Pressable>
+        )}
+      </ServerMarks>
     );
   }
 

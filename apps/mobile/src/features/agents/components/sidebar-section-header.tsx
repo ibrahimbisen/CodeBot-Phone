@@ -16,14 +16,16 @@ import FolderDot from "lucide-react-native/icons/folder-dot";
 import FolderOpen from "lucide-react-native/icons/folder-open";
 import FolderOpenDot from "lucide-react-native/icons/folder-open-dot";
 import { memo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, View } from "react-native";
+import { Alert, Pressable, View } from "react-native";
 import Animated, { cubicBezier } from "react-native-reanimated";
+import { FolderUnreadMark, FolderWorkingBar } from "@/features/agents/components/folder-marks";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import {
   useMobileWorkspaceReader,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { showsOnline } from "@/features/workspace/model/server-status";
+import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
@@ -44,6 +46,8 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
   custom,
   empty,
   unread,
+  unreadMuted,
+  unreadAgent,
   working,
   depth: level,
   chatCount,
@@ -60,6 +64,8 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
   custom: boolean;
   empty: boolean;
   unread: number;
+  unreadMuted: boolean;
+  unreadAgent: MobileAgent | undefined;
   working: number;
   depth: number;
   chatCount: number;
@@ -79,9 +85,7 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
   const layout = useMobileWorkspaceSelector(
     ({ activeServer, sidebarByServer }) => sidebarByServer[activeServer.id]?.layout,
   );
-  const [mutedColor, accentForegroundColor] = useThemeColor(["muted", "accent-foreground"]);
-  const muted = String(mutedColor);
-  const accentForeground = String(accentForegroundColor);
+  const muted = String(useThemeColor("muted"));
   const reducedMotion = useReducedMotion();
   const pending = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -204,14 +208,7 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
               {`(${format.number(chatCount)})`}
             </Typography.Paragraph>
           ) : null}
-          {collapsed && working > 0 ? <ActivityIndicator size="small" color={muted} /> : null}
-          {showUnread ? (
-            <View className="h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5">
-              <Typography.Paragraph className="font-semibold" style={[typeScale.small, { color: accentForeground }]}>
-                {format.number(Math.min(unread, 99))}
-              </Typography.Paragraph>
-            </View>
-          ) : null}
+          {showUnread ? <FolderUnreadMark count={unread} muted={unreadMuted} agent={unreadAgent} /> : null}
           {custom || project ? (
             <FolderIcon size={14} color={muted} strokeWidth={2} />
           ) : (
@@ -279,6 +276,7 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
           </View>
         </MenuView>
       </View>
+      {collapsed && working > 0 ? <FolderWorkingBar /> : null}
       {empty && !collapsed ? (
         <Typography.Paragraph className="pb-2 text-muted" style={typeScale.preview}>
           {t("mobile.agent.section.empty")}

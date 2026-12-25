@@ -53,6 +53,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCSSVariable, useUniwind } from "uniwind";
+import { useAttentionColors } from "@/features/agents/components/attention-colors";
 import { BloubAvatarThumbnail } from "@/features/agents/components/bloub-avatar";
 import { ChatActivityRow, type ChatActivitySpec } from "@/features/chat/components/chat-activity-row";
 import { ChatAppSuggestion, ChatMcpSignIn } from "@/features/chat/components/chat-app-suggestion";
@@ -103,6 +104,7 @@ import { stopReadAloud } from "@/features/voice/model/message-reading";
 import { useConnectionAppearance } from "@/features/workspace/components/use-connection-appearance";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
 import { agentActivityMood, type MobileAgentActivity } from "@/features/workspace/model/agent-activity";
+import { activityLabel } from "@/features/workspace/model/attention-words";
 import type { PendingApproval } from "@/features/workspace/model/pending-approvals";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
 import { haptics } from "@/shared/lib/haptics";
@@ -424,21 +426,15 @@ const UNREAD_LINE_IN = new Keyframe({
 const LINE_BEFORE_ORIGIN = END_X === 1 ? "100% 50%" : "0% 50%";
 const LINE_AFTER_ORIGIN = END_X === 1 ? "0% 50%" : "100% 50%";
 
-function UnreadLineRow({
-  rowId,
-  color,
-  animated,
-}: {
-  rowId: string;
-  color: string | undefined;
-  animated: Set<string>;
-}) {
+function UnreadLineRow({ rowId, animated }: { rowId: string; animated: Set<string> }) {
   const { t } = useText();
   const [arrives] = useState(() => !animated.has(rowId));
   useEffect(() => {
     animated.add(rowId);
   }, [animated, rowId]);
-  const line = color ? { backgroundColor: color } : undefined;
+  // The same blue as the desktop line, with every bubble color.
+  const { newSurface, newLabel } = useAttentionColors();
+  const line = { backgroundColor: newSurface };
   return (
     <View
       accessible
@@ -447,21 +443,17 @@ function UnreadLineRow({
     >
       <Animated.View
         entering={arrives ? UNREAD_LINE_IN : undefined}
-        className="h-px flex-1 bg-accent"
+        className="h-px flex-1"
         style={[{ transformOrigin: LINE_BEFORE_ORIGIN }, line]}
       />
       <Animated.View entering={arrives ? UNREAD_BADGE_IN : undefined}>
-        <Typography.Paragraph
-          type="body-xs"
-          className="font-semibold text-accent"
-          style={color ? { color } : undefined}
-        >
+        <Typography.Paragraph type="body-xs" className="font-bold" style={{ color: newLabel, letterSpacing: 0.9 }}>
           {t("mobile.chat.unread.line")}
         </Typography.Paragraph>
       </Animated.View>
       <Animated.View
         entering={arrives ? UNREAD_LINE_IN : undefined}
-        className="h-px flex-1 bg-accent"
+        className="h-px flex-1"
         style={[{ transformOrigin: LINE_AFTER_ORIGIN }, line]}
       />
     </View>
@@ -1030,7 +1022,7 @@ interface RowContextValue {
   dayLabels: ReadonlyMap<string, string>;
   branchDivider: { rowId: string; label: string | null; onOpen: (() => void) | undefined } | null;
   unreadLineRowId: string | null;
-  unreadLine: { color: string | undefined; animated: Set<string> };
+  unreadLine: { animated: Set<string> };
   highlightedRowId: string | null;
   highlight: { color: string; shown: Set<string> };
 }
@@ -1132,7 +1124,7 @@ interface ChatRowBodyProps {
   responseStyle: RowContextValue["responseStyle"] | undefined;
   highlight: { color: string; shown: Set<string> } | null;
   day: string | undefined;
-  unreadLine: { color: string | undefined; animated: Set<string> } | null;
+  unreadLine: { animated: Set<string> } | null;
   turn: TurnStepsSummary | undefined;
   onOpenTurn: ((turnId: string) => void) | undefined;
   branchDivider: RowContextValue["branchDivider"];
@@ -1197,7 +1189,7 @@ const ChatRowBody = memo(function ChatRowBody({
           {day}
         </Typography.Paragraph>
       ) : null}
-      {unreadLine ? <UnreadLineRow rowId={message.id} color={unreadLine.color} animated={unreadLine.animated} /> : null}
+      {unreadLine ? <UnreadLineRow rowId={message.id} animated={unreadLine.animated} /> : null}
       {turn ? <ChatTurnStepsRow summary={turn} muted={shared.themeMuted} onPress={openTurn} /> : null}
       {message.kind === "message" && timeReveal ? (
         <MessageWithTime createdAt={message.createdAt} reveal={timeReveal.offset}>
@@ -1848,7 +1840,6 @@ export const ChatMessageList = memo(function ChatMessageList({
     if (!afterId) return null;
     return visibleMessages[chatRowHolding(visibleMessages, afterId)]?.id ?? null;
   }, [branchDivider?.afterId, visibleMessages]);
-  const unreadLineColor = coloredMessages ? userBubbleColor : undefined;
   const unreadLineAnimated = useRef(new Set<string>());
   const unreadLineRowId = useMemo(() => {
     if (!unreadLineMessageIds) return null;
@@ -1875,10 +1866,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   );
   const listRows = useListRows(rows, routineRowType);
   const rowsById = useMemo(() => new Map(rows.map((row) => [row.id, row])), [rows]);
-  const unreadLine = useMemo(
-    () => ({ color: unreadLineColor, animated: unreadLineAnimated.current }),
-    [unreadLineColor],
-  );
+  const unreadLine = useMemo(() => ({ animated: unreadLineAnimated.current }), []);
   const highlight = useMemo(() => ({ color: highlightColor, shown: highlightShown.current }), [highlightColor]);
   const rowContext = useMemo<RowContextValue>(
     () => ({
@@ -1943,7 +1931,9 @@ export const ChatMessageList = memo(function ChatMessageList({
     const latestStep =
       showThinking && !replying && latestThinking?.kind === "thinking" ? latestThinking.steps.at(-1) : undefined;
     const thinkingDetail = latestStep && !latestStep.progress ? latestStep.text.replace(/\s+/gu, " ").trim() : null;
-    const activityLabel =
+    // The desktop names the work of a turn in one of its own phrases. It does not say "Thinking" each time.
+    const turnLabel = activityLabel(activity?.turnId ?? activeTurnId ?? target.id);
+    const label =
       sending && !activity
         ? t("common.sending")
         : activity?.phase === "waiting"
@@ -1965,13 +1955,9 @@ export const ChatMessageList = memo(function ChatMessageList({
                 : t("mobile.chat.activity.waitingOnDesktop")
           : thinkingDetail
             ? thinkingDetail
-            : activity?.phase === "responding"
-              ? t("mobile.chat.activity.responding")
-              : activity?.detail
-                ? sourceText(activity.detail)
-                : replying
-                  ? t("mobile.chat.activity.responding")
-                  : t("mobile.chat.activity.thinking");
+            : activity?.detail && activity.phase !== "responding"
+              ? sourceText(activity.detail)
+              : turnLabel;
     const activityAgent = activity?.agentId
       ? agentsById.get(activity.agentId)
       : target.kind === "agent"
@@ -1982,8 +1968,10 @@ export const ChatMessageList = memo(function ChatMessageList({
       return null;
     return {
       key: activity?.agentId ?? activityAgent?.id ?? target.id,
-      label: activityLabel,
-      accessibilityLabel: `${activityAgent?.name ?? target.name}: ${activityLabel}`,
+      label,
+      accessibilityLabel: `${activityAgent?.name ?? target.name}: ${label}`,
+      // A wait has no run time, as on the desktop.
+      timedTurnId: activity && activity.phase !== "waiting" ? turnId : null,
       agent: activityAgent,
       mood: animateMessages ? agentActivityMood(activity) : "idle",
       online,

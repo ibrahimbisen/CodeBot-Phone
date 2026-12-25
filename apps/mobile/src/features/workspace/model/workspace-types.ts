@@ -236,9 +236,9 @@ import type { NewAgentInput } from "@/features/agents/model/agent-initial-messag
 import type { MobileBrowserTab } from "@/features/browser/model/browser-tabs";
 import type { BrowserViewBridgeEvent, RemoteBrowserViewSession } from "@/features/browser/model/browser-view-bridge";
 import type { MobileChannelStore } from "@/features/channels/model/channel-store";
+import type { MessageFileTarget } from "@/features/chat/model/message-file-target";
 import type { InvitationsStore } from "@/features/invitations/model/invitations-store";
 import type { InvitedChatStore } from "@/features/invited-chats/model/invited-chat-store";
-import type { MessageFileTarget } from "@/features/chat/model/message-file-target";
 import type { LivePageDocument } from "@/features/live-pages/model/live-pages-wire";
 import type { ProviderAdmin } from "@/features/servers/model/provider-admin";
 import type { VelmBoardPicture, VelmBoards } from "@/features/velm/model/velm-wire";
@@ -408,6 +408,8 @@ export interface MobileWorkspaceContextValue {
   hiddenChannelIds: string[];
   /** The channels that this person archived on the computer: the list does not show them. */
   archivedChannelIds: string[];
+  /** The hidden and archived chats of each server, for the marks on the server pictures. */
+  leftOutChatIdsByServer: Readonly<Record<string, readonly string[]>>;
   hideChannel: (channelId: string, serverId: string) => boolean;
   unhideChannel: (channelId: string, serverId: string) => boolean;
   toggleChannelPin: (channelId: string, serverId: string) => ToggleAgentPinResult;
@@ -1029,6 +1031,7 @@ type MobileWorkspaceStateKey =
   | "collapsedSectionIds"
   | "hiddenChannelIds"
   | "archivedChannelIds"
+  | "leftOutChatIdsByServer"
   | "hidesAgentsOnServer"
   | "hiddenAgentsWorkOnServer"
   | "canUnhideAgent"

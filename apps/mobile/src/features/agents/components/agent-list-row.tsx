@@ -7,24 +7,21 @@ import { useAgentChatPreview } from "@/features/agents/components/agent-chat-pre
 import { AgentAndroidMenu, AgentContextMenuLink } from "@/features/agents/components/agent-context-menu";
 import { AgentPinSwipeRow } from "@/features/agents/components/agent-pin-swipe-row";
 import { AgentRunningBadge } from "@/features/agents/components/agent-running-badge";
-import { AgentUnreadBadge } from "@/features/agents/components/agent-unread-badge";
-import { AgentWaitBadge, AgentWaitChip, agentListStateLabel } from "@/features/agents/components/agent-wait-badge";
+import { AGENT_WAIT_STATE, AgentWaitChip, agentListStateLabel } from "@/features/agents/components/agent-wait-badge";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
+import { ChatAvatarMark, RowTint } from "@/features/agents/components/chat-avatar-mark";
 import { AgentDragPreview, useChatDrag, useHoldMenu } from "@/features/agents/components/chat-drag";
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
 import { useChatRowBackground } from "@/features/agents/components/chat-list-pane-context";
 import { CHAT_ROW_AVATAR_SIZE, ChatRowHeading, ChatRowTime } from "@/features/agents/components/chat-row";
 import { useChatPinToggle } from "@/features/agents/components/use-chat-pin-toggle";
 import { useWaitingChannel } from "@/features/channels/components/use-waiting-channel";
-import {
-  agentListWaitReason,
-  useAgentListActivity,
-  useAgentListUnreadCount,
-  useAgentListUnreadThreads,
-} from "@/features/workspace/components/use-agent-activity";
+import { useAgentAttention, useRowClock, useRunStart } from "@/features/workspace/components/use-chat-attention";
 import { type MobileAgent, useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { agentActivityMood } from "@/features/workspace/model/agent-activity";
 import { canToggleChatPin } from "@/features/workspace/model/agent-pins";
+import { UNREAD_THREADS_LINE } from "@/features/workspace/model/attention-words";
+import { agentMark, runTimeLabel, unreadTimeLabel } from "@/features/workspace/model/chat-attention";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { lineDirectionStyle } from "@/shared/lib/text-direction";
@@ -52,15 +49,23 @@ export const AgentListRow = memo(function AgentListRow({ agent, leftInset = 20, 
   }));
   const holdMenu = useHoldMenu(drag, () => setMenuKey((key) => key + 1));
   const agentChatPreview = useAgentChatPreview(agent);
-  const activity = useAgentListActivity(agent.id);
+  const { activity, waitReason, working, unreadCount, unreadThreads, muted } = useAgentAttention(agent);
+  const mark = agentMark({ waitReason, working, unreadCount, unreadThreads, muted, place: "row" });
   const waitingChannel = useWaitingChannel(activity, agent.serverId);
   const lastMessage = useMemo(() => markdownPreviewText(agent.preview), [agent.preview]);
   const previewLine = waitingChannel
     ? t("mobile.chat.channelWork.waiting", { channel: waitingChannel.name })
-    : lastMessage;
-  const unreadCount = useAgentListUnreadCount(agent.id);
-  const unreadThreads = useAgentListUnreadThreads(agent.id);
-  const waitReason = agentListWaitReason(activity);
+    : waitReason
+      ? (waitReason === "question" && activity?.detail) || t(AGENT_WAIT_STATE[waitReason])
+      : mark.tone === "unread" && unreadCount === 0
+        ? UNREAD_THREADS_LINE
+        : lastMessage;
+  const startedAt = useRunStart(agent.serverId, agent.id, activity?.turnId, working && !waitReason);
+  const now = useRowClock(working || mark.tone === "unread");
+  const timeLabel =
+    (working ? runTimeLabel(startedAt, now) : "") ||
+    (mark.tone === "unread" ? unreadTimeLabel(agent.updatedAt, now) : null) ||
+    agent.updatedLabel;
   const bloub = (
     <BloubAvatar
       agentId={agent.id}
@@ -71,20 +76,13 @@ export const AgentListRow = memo(function AgentListRow({ agent, leftInset = 20, 
       avatarUrl={agent.avatarUrl}
       size={CHAT_ROW_AVATAR_SIZE}
       animateIdle={false}
-      rings
       activityMood={agentActivityMood(activity)}
     />
   );
-  const waitBadge = waitReason ? (
-    <AgentWaitBadge reason={waitReason} />
-  ) : unreadCount > 0 || unreadThreads ? (
-    <AgentUnreadBadge count={unreadCount} avatarSize={CHAT_ROW_AVATAR_SIZE} ringColor={background} />
-  ) : null;
   const avatar = (
-    <View style={{ width: CHAT_ROW_AVATAR_SIZE, height: CHAT_ROW_AVATAR_SIZE }}>
+    <ChatAvatarMark size={CHAT_ROW_AVATAR_SIZE} mark={mark} background={background} shrink>
       {bloub}
-      {waitBadge}
-    </View>
+    </ChatAvatarMark>
   );
   const openLabel = agent.title.trim()
     ? t("mobile.agent.list.openWithTitle", { name: agent.name, title: agent.title.trim() })
@@ -115,15 +113,22 @@ export const AgentListRow = memo(function AgentListRow({ agent, leftInset = 20, 
             paddingRight: rightInset,
           }}
         >
+          {mark.tone ? <RowTint tone={mark.tone} /> : null}
           {avatar}
           <View className="min-w-0 flex-1 gap-0.5">
             <ChatRowHeading
               name={agent.name}
               title={agent.title.trim()}
+              quiet={!mark.tone && !mark.working}
+              muted={muted}
               trailing={
                 <View className="flex-row items-center gap-2">
                   <AgentRunningBadge agentId={agent.id} />
-                  {waitReason ? <AgentWaitChip reason={waitReason} /> : <ChatRowTime label={agent.updatedLabel} />}
+                  {waitReason ? (
+                    <AgentWaitChip reason={waitReason} />
+                  ) : (
+                    <ChatRowTime label={timeLabel} unread={mark.tone === "unread"} />
+                  )}
                 </View>
               }
             />

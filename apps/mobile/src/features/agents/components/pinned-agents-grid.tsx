@@ -8,10 +8,9 @@ import { useAgentChatPreview } from "@/features/agents/components/agent-chat-pre
 import { AgentAndroidMenu, AgentContextMenuLink } from "@/features/agents/components/agent-context-menu";
 import { type AgentListRevealState, AgentListRowReveal } from "@/features/agents/components/agent-list-reveal";
 import { pinnedTileEntering, pinnedTileExiting } from "@/features/agents/components/agent-pin-motion";
-import { AgentUnreadBadge } from "@/features/agents/components/agent-unread-badge";
-import { AgentWaitBadge, agentListStateLabel } from "@/features/agents/components/agent-wait-badge";
-import { AvatarCutout } from "@/features/agents/components/avatar-cutout";
+import { agentListStateLabel } from "@/features/agents/components/agent-wait-badge";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
+import { ChatAvatarMark } from "@/features/agents/components/chat-avatar-mark";
 import {
   AgentDragPreview,
   ChatDragArea,
@@ -21,15 +20,12 @@ import {
   useHoldMenu,
 } from "@/features/agents/components/chat-drag";
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
+import { useChatRowBackground } from "@/features/agents/components/chat-list-pane-context";
 import { PINNED_AVATAR_SIZE } from "@/features/agents/components/chat-row";
-import {
-  agentListWaitReason,
-  useAgentListActivity,
-  useAgentListUnreadCount,
-  useAgentListUnreadThreads,
-} from "@/features/workspace/components/use-agent-activity";
+import { useAgentAttention } from "@/features/workspace/components/use-chat-attention";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
 import { agentActivityMood } from "@/features/workspace/model/agent-activity";
+import { agentMark } from "@/features/workspace/model/chat-attention";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
@@ -147,10 +143,9 @@ const PinnedAgentItem = memo(function PinnedAgentItem({ agent }: { agent: Mobile
     preview: <AgentDragPreview agent={agent} />,
   }));
   const holdMenu = useHoldMenu(drag, () => setMenuKey((key) => key + 1));
-  const unreadCount = useAgentListUnreadCount(agent.id);
-  const unreadThreads = useAgentListUnreadThreads(agent.id);
-  const activity = useAgentListActivity(agent.id);
-  const waitReason = agentListWaitReason(activity);
+  const { activity, waitReason, working, unreadCount, unreadThreads, muted } = useAgentAttention(agent);
+  const mark = agentMark({ waitReason, working, unreadCount, unreadThreads, muted, place: "pinned" });
+  const background = useChatRowBackground(agent.id);
 
   const openLabel = agent.title.trim()
     ? t("mobile.agent.list.openPinnedWithTitle", { name: agent.name, title: agent.title.trim() })
@@ -167,34 +162,22 @@ const PinnedAgentItem = memo(function PinnedAgentItem({ agent }: { agent: Mobile
       onPressOut={holdMenu.onPressOut}
       style={({ pressed }) => ({ opacity: pressed ? 0.58 : 1 })}
     >
-      <View style={{ width: PINNED_AVATAR_SIZE, height: PINNED_AVATAR_SIZE }}>
-        <AvatarCutout
+      <ChatAvatarMark size={PINNED_AVATAR_SIZE} mark={mark} background={background}>
+        <BloubAvatar
+          agentId={agent.id}
+          serverId={agent.serverId}
+          hue={agent.avatarHue}
+          color={agent.avatarColor}
+          seed={agent.avatarSeed}
+          avatarUrl={agent.avatarUrl}
           size={PINNED_AVATAR_SIZE}
-          badge={
-            waitReason ? (
-              <AgentWaitBadge reason={waitReason} size={22} />
-            ) : unreadCount > 0 || unreadThreads ? (
-              <AgentUnreadBadge count={unreadCount} avatarSize={PINNED_AVATAR_SIZE} />
-            ) : null
-          }
-        >
-          <BloubAvatar
-            agentId={agent.id}
-            serverId={agent.serverId}
-            hue={agent.avatarHue}
-            color={agent.avatarColor}
-            seed={agent.avatarSeed}
-            avatarUrl={agent.avatarUrl}
-            size={PINNED_AVATAR_SIZE}
-            animateIdle={false}
-            rings
-            activityMood={agentActivityMood(activity)}
-          />
-        </AvatarCutout>
-      </View>
+          animateIdle={false}
+          activityMood={agentActivityMood(activity)}
+        />
+      </ChatAvatarMark>
       <Typography.Paragraph
         align="center"
-        className="w-full text-text-secondary"
+        className={mark.tone ? "w-full font-semibold" : "w-full text-text-secondary"}
         numberOfLines={1}
         style={typeScale.pinnedName}
       >

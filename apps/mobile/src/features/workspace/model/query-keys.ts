@@ -302,6 +302,13 @@ export const queryKeys = {
     routineId,
     "activity",
   ],
+  runStart: (scope: QueryScope, serverId: string, agentId: string, turnId: string | null) => [
+    ...scope,
+    "run-start",
+    serverId,
+    agentId,
+    turnId,
+  ],
   chatQueue: (...target: [] | [serverId: string] | [serverId: string, agentId: string]) => ["chat-queue", ...target],
   chatAttachment: (serverId: string, attachmentId: string) => ["chat-attachment", serverId, attachmentId],
   chatMediaFile: (serverId: string, attachmentId: string) => ["chat-media-file", serverId, attachmentId],

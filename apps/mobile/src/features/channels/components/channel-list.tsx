@@ -8,7 +8,8 @@ import { memo, type ReactNode, useMemo, useRef, useState } from "react";
 import { Alert, View } from "react-native";
 import { AndroidRowMenu, OpenRowMenu } from "@/features/agents/components/agent-context-menu";
 import { AgentPinSwipeRow } from "@/features/agents/components/agent-pin-swipe-row";
-import { AvatarCutout, useAvatarHole } from "@/features/agents/components/avatar-cutout";
+import { AGENT_WAIT_STATE, AgentWaitChip } from "@/features/agents/components/agent-wait-badge";
+import { ChatAvatarMark, RowTint } from "@/features/agents/components/chat-avatar-mark";
 import { ChatDragArea, DRAG_AVATAR_SIZE, useChatDrag, useHoldMenu } from "@/features/agents/components/chat-drag";
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
 import { useChatRowBackground } from "@/features/agents/components/chat-list-pane-context";
@@ -22,11 +23,14 @@ import { PinnedChatItem } from "@/features/agents/components/pinned-agents-grid"
 import { useChatPinToggle } from "@/features/agents/components/use-chat-pin-toggle";
 import { useChatSectionMenu } from "@/features/agents/components/use-chat-section-menu";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { useChannelWaitReason, useRowClock } from "@/features/workspace/components/use-chat-attention";
 import {
   useMobileWorkspaceReader,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { canToggleChatPin } from "@/features/workspace/model/agent-pins";
+import { workingPreview } from "@/features/workspace/model/attention-words";
+import { channelMark, unreadTimeLabel } from "@/features/workspace/model/chat-attention";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import type { MenuAction } from "@/shared/components/menu-view";
@@ -250,15 +254,6 @@ function OpenChannelMenu({
   );
 }
 
-function PinnedUnreadDot() {
-  const reportHole = useAvatarHole();
-  return (
-    <View pointerEvents="none" className="absolute right-0 top-0 rounded-full p-0.5" onLayout={reportHole}>
-      <View className="size-2.5 rounded-full bg-accent" />
-    </View>
-  );
-}
-
 export const ChannelListRow = memo(function ChannelListRow({
   channel,
   serverId,
@@ -309,6 +304,18 @@ export const ChannelListRow = memo(function ChannelListRow({
   );
   const title = channel.title.trim();
   const unread = channel.unreadCount > 0;
+  const waitReason = useChannelWaitReason(serverId, channel.threads);
+  const mark = channelMark({
+    waitReason,
+    unreadCount: channel.unreadCount,
+    muted: false,
+    place: pinned ? "pinned" : "row",
+  });
+  const now = useRowClock(mark.tone === "unread");
+  const at = channel.lastMessage?.at ?? channel.createdAt;
+  const timeLabel = (mark.tone === "unread" ? unreadTimeLabel(at, now) : null) ?? formatUpdatedAt(at, format);
+  const stateLine = waitReason ? t(AGENT_WAIT_STATE[waitReason]) : previewLine;
+  const shownLine = channel.activeTasks > 0 ? workingPreview(stateLine) : stateLine;
   const togglePin = (withHaptic = true) => toggleChannelPin(channel, serverId, { haptic: withHaptic });
   const openLabel = title
     ? t("mobile.channel.list.openWithTitle", { name: channel.name, title })
@@ -318,15 +325,9 @@ export const ChannelListRow = memo(function ChannelListRow({
     <ChannelAvatar channel={channel} agents={agents} size={size} serverId={serverId} disconnected={disconnected} />
   );
   const avatar = (
-    <View style={{ width: size, height: size }}>
-      {pinned ? (
-        <AvatarCutout size={size} badge={unread ? <PinnedUnreadDot /> : null}>
-          {channelAvatar}
-        </AvatarCutout>
-      ) : (
-        channelAvatar
-      )}
-    </View>
+    <ChatAvatarMark size={size} mark={mark} background={rowBackground} shrink={!pinned}>
+      {channelAvatar}
+    </ChatAvatarMark>
   );
 
   const trigger = (
@@ -356,7 +357,7 @@ export const ChannelListRow = memo(function ChannelListRow({
           {avatar}
           <Typography.Paragraph
             align="center"
-            className="w-full text-text-secondary"
+            className={mark.tone ? "w-full font-semibold" : "w-full text-text-secondary"}
             numberOfLines={1}
             style={typeScale.pinnedName}
           >
@@ -374,16 +375,23 @@ export const ChannelListRow = memo(function ChannelListRow({
               paddingRight: rightInset,
             }}
           >
+            {mark.tone ? <RowTint tone={mark.tone} /> : null}
             {avatar}
             <View className="min-w-0 flex-1 gap-0.5">
               <ChatRowHeading
                 name={channel.name}
                 title={title}
-                leading={unread ? <View className="size-2.5 rounded-full bg-accent" /> : null}
-                trailing={<ChatRowTime label={formatUpdatedAt(channel.lastMessage?.at ?? channel.createdAt, format)} />}
+                quiet={!mark.tone && channel.activeTasks === 0}
+                trailing={
+                  waitReason ? (
+                    <AgentWaitChip reason={waitReason} />
+                  ) : (
+                    <ChatRowTime label={timeLabel} unread={mark.tone === "unread"} />
+                  )
+                }
               />
               <Typography.Paragraph className="text-text-secondary" numberOfLines={1} style={typeScale.chatDetail}>
-                {previewLine}
+                {shownLine}
               </Typography.Paragraph>
             </View>
           </View>

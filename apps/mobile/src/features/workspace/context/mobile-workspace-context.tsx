@@ -82,7 +82,6 @@ import {
   LIVE_ACTIVITY_PUSH_ROUTES,
   type LiveActivityComputerRequest,
 } from "@codebot/contracts/team-protocol/live-activity-push-v1";
-import { decodeLiveActivityComputer } from "@/features/live-activity/model/live-activity-computer";
 import { LIVE_PAGES_CAPABILITY } from "@codebot/contracts/team-protocol/live-pages-v1";
 import { LIVE_VOICE_EVENT } from "@codebot/contracts/team-protocol/live-voice-v1";
 import { LOCAL_SERVERS_CAPABILITY } from "@codebot/contracts/team-protocol/local-servers-v1";
@@ -205,6 +204,8 @@ import { InvitationInbox } from "@/features/invitations/components/invitation-in
 import { createInvitationsStore, errorHasCode } from "@/features/invitations/model/invitations-store";
 import { isInvitedChatHost } from "@/features/invited-chats/model/invited-chat";
 import { InvitedChatStore } from "@/features/invited-chats/model/invited-chat-store";
+import { decodeLiveActivityComputer } from "@/features/live-activity/model/live-activity-computer";
+import { hostSendsSummary } from "@/features/live-activity/model/live-activity-summary-host";
 import { useLiveActivity } from "@/features/live-activity/use-live-activity";
 import { NotificationAvatarSync } from "@/features/push-notifications/notification-avatar-sync";
 import { usePushNotifications } from "@/features/push-notifications/use-push-notifications";
@@ -308,7 +309,6 @@ import {
   showsOnline,
 } from "@/features/workspace/model/server-status";
 import { moveSidebarChat } from "@/features/workspace/model/sidebar-layout";
-import { hostSendsSummary } from "@/features/live-activity/model/live-activity-summary-host";
 import { sameSubagentCounts, subagentCountsOf } from "@/features/workspace/model/subagent-counts";
 import {
   taskThreadCheck,
@@ -684,6 +684,21 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     },
     [],
   );
+  // Every server: the marks on the other servers leave out the hidden and the archived chats too.
+  const leftOutChatIdsByServer = useMemo(() => {
+    const serverIds = new Set([...Object.keys(visiblePreferences), ...Object.keys(hostArchive)]);
+    return Object.fromEntries(
+      [...serverIds].map((serverId) => [
+        serverId,
+        [
+          ...(visiblePreferences[serverId]?.hidden ?? []),
+          ...(visiblePreferences[serverId]?.hiddenChannels ?? []),
+          ...(hostArchive[serverId]?.agents ?? []),
+          ...(hostArchive[serverId]?.channels ?? []),
+        ],
+      ]),
+    );
+  }, [visiblePreferences, hostArchive]);
   const pinnedAgentIds = (activeServerId ? preferences[activeServerId]?.pinned : null) ?? NO_IDS;
   const hiddenChannelIds = (activeServerId ? preferences[activeServerId]?.hiddenChannels : null) ?? NO_IDS;
   const archivedAgentIds = (activeServerId ? hostArchive[activeServerId]?.agents : null) ?? NO_IDS;
@@ -1282,9 +1297,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       const view = await invitedChats.load(serverId, {
         view: () => client.request("POST", CHAT_GUESTS_ROUTES.view, decodeChatGuestView, {}),
         people: () =>
-          client
-            .request("POST", GROUP_CHAT_ROUTES.people, decodeTeamPeople, {})
-            .then(({ people }) => people),
+          client.request("POST", GROUP_CHAT_ROUTES.people, decodeTeamPeople, {}).then(({ people }) => people),
         isCurrent: () => context.isCurrent() && !removedServers.current.has(serverId),
         readAgain: () => connections.current.get(serverId)?.refresh(),
       });
@@ -1698,30 +1711,36 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const handleServerUnavailable = useCallback((hostId: string) => {
     if (hostId === activeServerIdRef.current) setHold(null);
   }, []);
-  const handleHostOffline = useCallback((hostId: string) => {
-    changeServer(hostId, (server) => (server.hostOffline ? server : { ...server, hostOffline: true }));
-  }, [changeServer]);
+  const handleHostOffline = useCallback(
+    (hostId: string) => {
+      changeServer(hostId, (server) => (server.hostOffline ? server : { ...server, hostOffline: true }));
+    },
+    [changeServer],
+  );
   const wakeReconnect = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(wakeReconnect.current), []);
-  const limitFirstConnection = useCallback((hostId: string) => {
-    if (
-      !foregroundRef.current ||
-      firstConnectionTimers.current.has(hostId) ||
-      ![...serversRef.current, ...invitedServersRef.current].some(
-        (server) => server.id === hostId && server.initialConnectionPending,
+  const limitFirstConnection = useCallback(
+    (hostId: string) => {
+      if (
+        !foregroundRef.current ||
+        firstConnectionTimers.current.has(hostId) ||
+        ![...serversRef.current, ...invitedServersRef.current].some(
+          (server) => server.id === hostId && server.initialConnectionPending,
+        )
       )
-    )
-      return;
-    firstConnectionTimers.current.set(
-      hostId,
-      setTimeout(() => {
-        firstConnectionTimers.current.delete(hostId);
-        changeServer(hostId, (server) =>
-          server.initialConnectionPending ? { ...server, initialConnectionPending: false } : server,
-        );
-      }, FIRST_CONNECTION_WAIT_MS),
-    );
-  }, [changeServer]);
+        return;
+      firstConnectionTimers.current.set(
+        hostId,
+        setTimeout(() => {
+          firstConnectionTimers.current.delete(hostId);
+          changeServer(hostId, (server) =>
+            server.initialConnectionPending ? { ...server, initialConnectionPending: false } : server,
+          );
+        }, FIRST_CONNECTION_WAIT_MS),
+      );
+    },
+    [changeServer],
+  );
   useEffect(() => {
     const timers = firstConnectionTimers.current;
     if (foreground) {
@@ -2505,10 +2524,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         removedServers.current.delete(host.hostId);
         const invited = isInvitedChatHost(host, undefined);
         const place = invited ? setInvitedServers : setServers;
-        place((current) => [
-          ...current.filter((server) => server.id !== host.hostId),
-          serverFromHost(host, "remote"),
-        ]);
+        place((current) => [...current.filter((server) => server.id !== host.hostId), serverFromHost(host, "remote")]);
         if (!invited) {
           startupFallback.current = false;
           setActiveServerId(host.hostId);
@@ -3106,6 +3122,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       collapsedSectionIds,
       hiddenChannelIds,
       archivedChannelIds,
+      leftOutChatIdsByServer,
       hidesAgentsOnServer: (serverId) =>
         hostOwnsHide(serverCapabilities.current.get(serverId), servers.find((server) => server.id === serverId)?.role),
       hiddenAgentsWorkOnServer: (serverId) =>
@@ -3143,6 +3160,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     collapsedSectionIds,
     hiddenChannelIds,
     archivedChannelIds,
+    leftOutChatIdsByServer,
     hostHiddenIds,
     supportsPushNotifications,
   ]);

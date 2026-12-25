@@ -7,7 +7,7 @@ import MousePointer2 from "lucide-react-native/icons/mouse-pointer-2";
 import ShieldCheck from "lucide-react-native/icons/shield-check";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
-import { useAvatarHole } from "@/features/agents/components/avatar-cutout";
+import { useAttentionColors } from "@/features/agents/components/attention-colors";
 import type { MobileAgentWaitReason } from "@/features/workspace/model/agent-activity";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
@@ -17,8 +17,6 @@ const WAIT_ICON = {
   approval: ShieldCheck,
   takeover: MousePointer2,
 } as const satisfies Record<MobileAgentWaitReason, LucideIcon>;
-
-const WAIT_RING = 3;
 
 export const AGENT_WAIT_ACTION = {
   question: "mobile.agent.list.waiting.action.question",
@@ -49,46 +47,17 @@ export function agentListStateLabel(
   return label;
 }
 
-export function AgentWaitBadge({ reason, size = 20 }: { reason: MobileAgentWaitReason; size?: number }) {
-  const [background] = useThemeColor(["background"]);
-  const [warning] = useCSSVariable(["--codebot-warning"]);
-  const Icon = WAIT_ICON[reason];
-  const reportHole = useAvatarHole();
-  return (
-    <View
-      pointerEvents="none"
-      className="absolute rounded-full"
-      onLayout={reportHole}
-      style={{
-        right: -1 - WAIT_RING,
-        bottom: -1 - WAIT_RING,
-        padding: WAIT_RING,
-        backgroundColor: reportHole ? "transparent" : background,
-      }}
-    >
-      <View
-        className="items-center justify-center rounded-full"
-        style={{ width: size - 4, height: size - 4, backgroundColor: String(warning) }}
-      >
-        <Icon color={String(background)} size={Math.round(size * 0.58)} strokeWidth={2.4} />
-      </View>
-    </View>
-  );
-}
-
+/** The word of a chat that needs you, in the place of its time: "Answer", "Review", "Take over". */
 export function AgentWaitChip({ reason }: { reason: MobileAgentWaitReason }) {
   const { t } = useText();
-  const [warningSoft, warning] = useCSSVariable(["--codebot-warning-soft", "--codebot-warning"]);
+  const colors = useAttentionColors();
   const Icon = WAIT_ICON[reason];
   return (
-    <View
-      className="flex-row items-center gap-1 rounded-full py-0.5 pr-2 pl-1.5"
-      style={{ backgroundColor: String(warningSoft) }}
-    >
-      <Icon color={String(warning)} size={13} strokeWidth={2.8} />
+    <View className="flex-row items-center gap-1">
+      <Icon color={colors.waitingText} size={13} strokeWidth={2.4} />
       <Typography.Paragraph
-        className="font-bold"
-        style={[typeScale.small, { color: String(warning) }]}
+        className="font-semibold"
+        style={[typeScale.small, { color: colors.waitingText }]}
         numberOfLines={1}
       >
         {t(AGENT_WAIT_ACTION[reason])}

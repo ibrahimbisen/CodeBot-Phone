@@ -1,3 +1,4 @@
+/* biome-ignore-all lint/suspicious/noDuplicateCustomProperties: one value for each theme */
 @import "tailwindcss";
 @import "uniwind";
 
@@ -60,11 +61,30 @@
   }
 }
 
+/*
+ * The colors of the working and unread marks are the desktop's, not the phone accent: the desktop sidebar
+ * shows them blue in light and dark (tokens.css and tokens-light.css of the desktop app).
+ */
 @layer theme {
   :root {
     color-scheme: light dark;
 
+    @variant light {
+      --codebot-attention-unread: #007cf7;
+      --codebot-attention-unread-text: #0064c8;
+      --codebot-attention-waiting: #f08a00;
+      --codebot-attention-waiting-text: #9c5200;
+      --codebot-attention-readable: rgba(20, 20, 20, 0.6);
+      --codebot-attention-new-label: #0064c8;
+    }
+
     @variant dark {
+      --codebot-attention-unread: #007cf7;
+      --codebot-attention-unread-text: #42a0ff;
+      --codebot-attention-waiting: #ff9412;
+      --codebot-attention-waiting-text: #ff9412;
+      --codebot-attention-readable: rgba(255, 255, 255, 0.52);
+      --codebot-attention-new-label: #74b9ff;
       --background: var(--codebot-bg-native-canvas);
       --overlay: var(--codebot-bg-surface-raised);
     }
