@@ -783,7 +783,13 @@ const MessageRow = memo(function MessageRow({
     ) : message.kind === "exchange-group" ? (
       <ChatExchangeGroup key={message.id} group={message} agents={agents} agentsById={agentsById} />
     ) : message.kind === "exchange" || message.kind === "channel-routing" ? (
-      <ChatExchangeMarker key={message.id} message={message} agents={agents} agentsById={agentsById} />
+      <ChatExchangeMarker
+        key={message.id}
+        message={message}
+        agents={agents}
+        agentsById={agentsById}
+        serverId={serverId}
+      />
     ) : message.kind === "plan" ? (
       <ChatPlan key={message.id} message={message} />
     ) : message.kind === "subagents" ? (

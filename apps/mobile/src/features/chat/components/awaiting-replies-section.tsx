@@ -9,6 +9,8 @@ import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-
 import { useText } from "@/shared/lib/text";
 import { lineDirectionStyle } from "@/shared/lib/text-direction";
 import type { AwaitingReply, AwaitingReplyState } from "../model/awaiting-replies";
+import { remoteAgentAddress } from "../model/cross-server";
+import { useRemoteParties } from "./chat-cross-server-marker";
 import { ThinkingTextGradient } from "./thinking-text-gradient";
 
 const AVATAR_SIZE = 28;
@@ -38,11 +40,20 @@ export function AwaitingRepliesSection({
   const { t } = useText();
   const [secondaryColor, primaryColor] = useCSSVariable(["--codebot-text-grouped-secondary", "--codebot-text-primary"]);
   const secondary = String(secondaryColor);
+  const party = useRemoteParties();
   if (rows.length === 0) return null;
   const pending = rows.some((row) => row.state === "asked" || row.state === "working");
   const name = self?.name ?? t("mobile.chat.queue.replyAgentFallback");
-  const agentName = (agentId: string) =>
-    agents.find((candidate) => candidate.id === agentId)?.name ?? t("mobile.chat.queue.replyAgentFallback");
+  // An agent of another server is not in the list of this server, and its address is no name.
+  const remoteAgent = (agentId: string) => {
+    const address = self ? remoteAgentAddress(agentId, self.serverId) : null;
+    return address ? party(address) : undefined;
+  };
+  const agentName = (agentId: string) => {
+    const remote = remoteAgent(agentId);
+    if (remote) return `${remote.agentName} · ${remote.serverName}`;
+    return agents.find((candidate) => candidate.id === agentId)?.name ?? t("mobile.chat.queue.replyAgentFallback");
+  };
   const needsYou = rows[0]?.wait ? rows[0] : undefined;
   return (
     <>
@@ -59,7 +70,7 @@ export function AwaitingRepliesSection({
         }
       >
         {rows.map((row) => {
-          const agent = agents.find((candidate) => candidate.id === row.agentId);
+          const agent = remoteAgent(row.agentId)?.agent ?? agents.find((candidate) => candidate.id === row.agentId);
           const deliveryId = row.deliveryId;
           const wait = row.wait;
           return (

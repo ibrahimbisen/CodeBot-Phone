@@ -24,6 +24,7 @@ import {
   ExpandChevron,
   useActivityColors,
 } from "./chat-activity-line";
+import { ChatCrossServerMarker, crossServerAddresses } from "./chat-cross-server-marker";
 import { useKeptOpen } from "./use-kept-open";
 
 type RoutingMarker = Extract<ChatMessage, { kind: "channel-routing" }>;
@@ -56,7 +57,8 @@ export function ChatExchangeMarker({
   message,
   agents,
   agentsById,
-}: MarkerContext & { message: ExchangeMarker | RoutingMarker }) {
+  serverId,
+}: MarkerContext & { message: ExchangeMarker | RoutingMarker; serverId?: string }) {
   const { t } = useText();
   const colors = useActivityColors();
   const [open, setOpen] = useKeptOpen(`marker:${message.id}`, false);
@@ -69,6 +71,18 @@ export function ChatExchangeMarker({
   const Icon = routing ? (message.event.action === "assigned" ? UserCheck : Forward) : exchangeIcon(message.exchange);
   const icon = <Icon size={ACTIVITY_ICON_SIZE} color={colors.muted} />;
   const ids = routing ? [message.event.agentId] : exchangeAgentIds(message.exchange);
+  const [first, ...others] =
+    message.kind === "exchange" && serverId ? crossServerAddresses(message.exchange, serverId) : [];
+  if (message.kind === "exchange" && serverId && first)
+    return (
+      <ChatCrossServerMarker
+        id={message.id}
+        exchange={message.exchange}
+        chatServerId={serverId}
+        addresses={[first, ...others]}
+        remote={message.remote}
+      />
+    );
   const participants = ids.map((id) => {
     const legacyName = routing && message.event.agentId === null ? message.event.agentName : null;
     const legacyMatches = legacyName ? agents.filter((agent) => agent.name === legacyName) : [];

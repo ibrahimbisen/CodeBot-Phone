@@ -45,6 +45,7 @@ import type { ConversationUiBlock } from "@codebot/contracts/ui-blocks";
 import type { MobileTextKey } from "@codebot/i18n/mobile";
 import { MOBILE_PLUGINS } from "@/features/marketplace/model/plugin-catalog.generated";
 import { isMobileConnectorId } from "@/features/servers/model/connectors";
+import { mayCrossServers } from "./cross-server";
 import { thinkingRowId } from "./turn-thinking";
 
 export type RoutineMarkerEvent = RoutineConversationEventAction | RoutineRunStatus;
@@ -68,6 +69,8 @@ export type ChatMessage =
       kind: "exchange";
       exchange: AgentExchangeSummary;
       standalone: boolean;
+      /** Set for a message with an agent of another server: its line opens the text. */
+      remote?: { text: string; createdAt: string };
     }
   | { id: string; kind: "context-reset" }
   | { id: string; kind: "no-answer"; text: string }
@@ -505,7 +508,9 @@ export function projectChatMessages(
           id: `exchange:${message.id}`,
           kind: "exchange",
           exchange,
-          standalone: exchange.direction === "incoming" && Boolean(message.attachments?.length),
+          standalone:
+            mayCrossServers(exchange) || (exchange.direction === "incoming" && Boolean(message.attachments?.length)),
+          ...(mayCrossServers(exchange) ? { remote: { text: message.text, createdAt: message.createdAt } } : {}),
         })),
       );
       if (message.exchange.direction !== "incoming" || !message.attachments?.length) continue;
