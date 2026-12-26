@@ -29,10 +29,7 @@ export function mayCrossServers(exchange: AgentExchangeSummary): boolean {
   return exchangeIds(exchange).some((id) => id.includes("@"));
 }
 
-/**
- * The name the message keeps for an agent of another server. The computer sends it, but the shared
- * decoder of this version does not keep it, so it is read only when it is there.
- */
+/** The names the message keeps for an agent of another server. A message of an older computer has none. */
 export function peerNames(exchange: object, id: string): { name?: string; server?: string } {
   const peers: unknown = "peers" in exchange ? exchange.peers : undefined;
   if (!Array.isArray(peers)) return {};
@@ -46,6 +43,19 @@ export function peerNames(exchange: object, id: string): { name?: string; server
     };
   }
   return {};
+}
+
+/**
+ * The names to show: the agent as the message keeps it, the server as the phone knows it. Each falls
+ * back to the other source, so a server that the phone does not have still has its names.
+ */
+export function remoteNames(
+  exchange: object | undefined,
+  id: string,
+  known: { agent: string | undefined; server: string | undefined },
+): { agent: string | undefined; server: string | undefined } {
+  const kept = exchange ? peerNames(exchange, id) : {};
+  return { agent: kept.name ?? known.agent, server: known.server ?? kept.server };
 }
 
 export type RemoteDeliveryState = "waiting" | "failed" | "cancelled";

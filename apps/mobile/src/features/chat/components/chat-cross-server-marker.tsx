@@ -5,15 +5,16 @@ import ArrowDownLeft from "lucide-react-native/icons/arrow-down-left";
 import ArrowUpRight from "lucide-react-native/icons/arrow-up-right";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import ChevronUp from "lucide-react-native/icons/chevron-up";
+import { useCallback } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import {
   mayCrossServers,
-  peerNames,
   type RemoteAgentAddress,
   type RemoteDeliveryState,
   remoteAgentAddress,
   remoteDelivery,
+  remoteNames,
 } from "@/features/chat/model/cross-server";
 import { ServerAvatar } from "@/features/servers/components/server-avatar";
 import { mixColor } from "@/features/settings/model/message-color";
@@ -42,22 +43,25 @@ export function useRemoteParties() {
   const servers = useMobileWorkspaceSelector((current) => current.servers);
   const invitedServers = useMobileWorkspaceSelector((current) => current.invitedServers);
   const agents = useMobileWorkspaceSelector((current) => current.agents, sameAgentsApartFromMessage);
-  return (address: RemoteAgentAddress, exchange?: AgentExchangeSummary) => {
-    const server = chatServer({ servers, invitedServers }, address.serverId);
-    const agent = agents.find((item) => item.serverId === address.serverId && item.id === address.agentId);
-    const kept = exchange ? peerNames(exchange, address.id) : {};
-    return {
-      agent,
-      server,
-      agentName: kept.name ?? agent?.name ?? t("mobile.chat.exchange.unavailableAgent"),
-      serverName: server?.name ?? kept.server ?? t("mobile.server.settings.serverSection"),
-      state: !server
-        ? t("mobile.server.providers.status.unavailable")
-        : !showsOnline(server) && (server.state === "offline" || server.state === "error" || server.hostOffline)
-          ? t("mobile.workspace.status.offline")
-          : undefined,
-    };
-  };
+  return useCallback(
+    (address: RemoteAgentAddress, exchange?: AgentExchangeSummary) => {
+      const server = chatServer({ servers, invitedServers }, address.serverId);
+      const agent = agents.find((item) => item.serverId === address.serverId && item.id === address.agentId);
+      const names = remoteNames(exchange, address.id, { agent: agent?.name, server: server?.name });
+      return {
+        agent,
+        server,
+        agentName: names.agent ?? t("mobile.chat.exchange.unavailableAgent"),
+        serverName: names.server ?? t("mobile.server.settings.serverSection"),
+        state: !server
+          ? t("mobile.server.providers.status.unavailable")
+          : !showsOnline(server) && (server.state === "offline" || server.state === "error" || server.hostOffline)
+            ? t("mobile.workspace.status.offline")
+            : undefined,
+      };
+    },
+    [servers, invitedServers, agents, t],
+  );
 }
 
 export function crossServerAddresses(exchange: AgentExchangeSummary, chatServerId: string): RemoteAgentAddress[] {

@@ -1,6 +1,7 @@
 import type { AgentExchangeSummary, QueueDeliveryStatus } from "@codebot/contracts/ipc";
+import { decodeTeamProtocolV10WebRtcHttpResponse } from "@codebot/contracts/team-protocol/v10-webrtc-adapter";
 import { describe, expect, it } from "vitest";
-import { mayCrossServers, peerNames, remoteAddresses, remoteDelivery } from "./cross-server";
+import { mayCrossServers, peerNames, remoteAddresses, remoteDelivery, remoteNames } from "./cross-server";
 
 function exchange(
   direction: "incoming" | "outgoing",
@@ -43,5 +44,44 @@ describe("messages between servers", () => {
     expect(remoteDelivery(exchange("outgoing", "nova@studio", "failed"), "home")?.state).toBe("failed");
     expect(remoteDelivery(exchange("outgoing", "nova@studio"), "home")).toBeNull();
     expect(remoteDelivery(exchange("outgoing", "research", "queued"), "home")).toBeNull();
+  });
+
+  it("shows the names of the message for a server that the phone does not have", () => {
+    // The answer of the computer, as it goes over the wire.
+    const page = decodeTeamProtocolV10WebRtcHttpResponse("GET", "/v1/agents/chief/conversation-page", 200, {
+      botId: "chief",
+      threadId: null,
+      activeTurnId: null,
+      revision: 1,
+      messages: [
+        {
+          id: "x",
+          author: "assistant",
+          text: "Backup finished.",
+          createdAt: "2026-12-26T09:00:00.000Z",
+          status: "completed",
+          source: "agent",
+          senderBotId: "sol@gone",
+          exchange: {
+            direction: "incoming",
+            messageId: "m",
+            senderBotId: "sol@gone",
+            recipientBotIds: ["chief"],
+            replyToMessageId: null,
+            deliveries: [],
+            peers: [{ id: "sol@gone", name: "Sol", server: "Old laptop" }],
+          },
+        },
+      ],
+      references: {},
+      pageInfo: { hasOlder: false, olderCursor: null },
+      readState: { unreadCount: 0, firstUnreadMessageId: null, throughMessageId: null },
+    });
+    const summary = JSON.parse(JSON.stringify(page)).messages[0].exchange;
+    expect(summary.senderAgentId).toBe("sol@gone");
+    expect(remoteNames(summary, "sol@gone", { agent: undefined, server: undefined })).toEqual({
+      agent: "Sol",
+      server: "Old laptop",
+    });
   });
 });

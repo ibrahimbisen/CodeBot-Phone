@@ -9,6 +9,8 @@ import {
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
 import { useText } from "@/shared/lib/text";
+import { remoteAgentAddress } from "../model/cross-server";
+import { useRemoteParties } from "./chat-cross-server-marker";
 
 const NO_PINS: readonly PinnedMessage[] = [];
 
@@ -80,6 +82,7 @@ export function usePinnedMessageRows(
     (current) => current.servers.find((server) => server.id === serverId)?.membershipId ?? null,
   );
   const accountUserId = useMobileSession().session?.user.id ?? null;
+  const party = useRemoteParties();
   return useMemo(() => {
     const own = (senderId: string) =>
       senderId === memberId || (accountUserId !== null && senderId === `local-user:${accountUserId}`);
@@ -87,9 +90,18 @@ export function usePinnedMessageRows(
       if (!sender || own(sender.id)) return null;
       return sender.name.trim() || t("mobile.chat.pins.memberFallback");
     };
-    const agentName = (id: string | null) =>
-      agents.find((agent) => agent.serverId === serverId && agent.id === (id ?? agentId))?.name ??
-      t("mobile.chat.pins.agentFallback");
+    const agentName = (id: string | null) => {
+      // A pinned message keeps only the address of an agent of another server.
+      const address = id ? remoteAgentAddress(id, serverId) : null;
+      if (address) {
+        const remote = party(address);
+        return `${remote.agentName} · ${remote.serverName}`;
+      }
+      return (
+        agents.find((agent) => agent.serverId === serverId && agent.id === (id ?? agentId))?.name ??
+        t("mobile.chat.pins.agentFallback")
+      );
+    };
     const here = (pin: PinnedMessage) => pin.taskId === viewTaskId;
     return [...pins.filter(here), ...pins.filter((pin) => !here(pin))].map((pin) => ({
       key: pinKey(pin.taskId, pin.messageId),
@@ -105,5 +117,5 @@ export function usePinnedMessageRows(
           : pin.threadTitle || t("mobile.chat.pins.thread"),
       pinnedBy: pin.pinnedBy.kind === "agent" ? agentName(pin.pinnedBy.agentId) : personName(pin.pinnedBy.sender),
     }));
-  }, [pins, viewTaskId, agents, serverId, agentId, memberId, accountUserId, t, format]);
+  }, [pins, viewTaskId, agents, serverId, agentId, memberId, accountUserId, t, format, party]);
 }
