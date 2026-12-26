@@ -111,8 +111,8 @@ export function ChatCrossServerMarker({
   const edge = mixColor(color, primary, 0.24) ?? color;
   const tint = mixColor(surface, color, 0.16) ?? surface;
   const oneLine = width >= ONE_LINE_WIDTH && fontScale <= 1.3;
-  // With large text every name gets the whole width of a line of its own.
-  const stacked = fontScale > 1.3;
+  // With large text or a small screen every name gets a line of its own.
+  const stacked = fontScale > 1.3 || width < 360;
   const Arrow = incoming ? ArrowDownLeft : ArrowUpRight;
   const Chevron = open ? ChevronUp : ChevronDown;
   const textStyle = { color: primary };
@@ -126,14 +126,17 @@ export function ChatCrossServerMarker({
       </Typography.Paragraph>
     </View>
   );
-  const stampPieces = (
+  // The arrow of the fold stays beside the last text of the line, also when large text wraps the line.
+  const chevron = <Chevron size={ICON_SIZE} color={primary} />;
+  const timeText = time ? (
+    <Typography.Paragraph type="body-sm" style={[softStyle, { fontVariant: ["tabular-nums"] }]}>
+      {time}
+    </Typography.Paragraph>
+  ) : null;
+  const stampPieces = deliveryLabel ? (
     <>
-      {time ? (
-        <Typography.Paragraph type="body-sm" style={[softStyle, { fontVariant: ["tabular-nums"] }]}>
-          {time}
-        </Typography.Paragraph>
-      ) : null}
-      {deliveryLabel ? (
+      {timeText}
+      <View className="flex-row items-center gap-2">
         <Typography.Paragraph
           type="body-sm"
           weight="semibold"
@@ -141,9 +144,14 @@ export function ChatCrossServerMarker({
         >
           {deliveryLabel}
         </Typography.Paragraph>
-      ) : null}
-      <Chevron size={ICON_SIZE} color={primary} />
+        {chevron}
+      </View>
     </>
+  ) : (
+    <View className="flex-row items-center gap-2">
+      {timeText}
+      {chevron}
+    </View>
   );
   const who = (
     <View className={stacked ? "items-start gap-0.5" : "min-w-0 flex-row items-center gap-1.5"}>
@@ -156,7 +164,7 @@ export function ChatCrossServerMarker({
         <Typography.Paragraph
           type="body-sm"
           weight="semibold"
-          numberOfLines={stacked ? 2 : 1}
+          numberOfLines={stacked ? 3 : 1}
           className="shrink"
           style={textStyle}
         >
@@ -168,7 +176,7 @@ export function ChatCrossServerMarker({
           ·
         </Typography.Paragraph>
       )}
-      <Typography.Paragraph type="body-sm" numberOfLines={stacked ? 2 : 1} className="shrink" style={textStyle}>
+      <Typography.Paragraph type="body-sm" numberOfLines={stacked ? 3 : 1} className="shrink" style={textStyle}>
         {serverName}
       </Typography.Paragraph>
       {state ? (
@@ -229,7 +237,10 @@ export function ChatCrossServerMarker({
             backgroundColor: surface,
             borderStartWidth: 4,
             borderStartColor: edge,
-            borderRadius: 16,
+            borderTopStartRadius: 6,
+            borderBottomStartRadius: 6,
+            borderTopEndRadius: 16,
+            borderBottomEndRadius: 16,
             borderCurve: "continuous",
           }}
         >
