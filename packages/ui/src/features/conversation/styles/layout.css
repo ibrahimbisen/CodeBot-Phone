@@ -118,7 +118,7 @@
 }
 
 .direct-conversation-person div > span.online {
-  color: var(--codebot-success);
+  color: var(--codebot-success-text);
 }
 
 .direct-conversation-person div > span.online i {
@@ -218,7 +218,7 @@
 
 .direct-message-error {
   margin: 0 8px 6px;
-  color: var(--codebot-danger);
+  color: var(--codebot-danger-text);
   font-size: var(--codebot-text-sm);
 }
 
@@ -253,10 +253,14 @@
   font: inherit;
   font-size: var(--codebot-text-md);
   line-height: 20px;
+  text-overflow: ellipsis;
 }
 
 .direct-composer textarea::placeholder {
+  overflow: hidden;
   color: var(--codebot-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .direct-composer > button {
@@ -268,7 +272,7 @@
   border: 0;
   border-radius: var(--codebot-radius-md);
   background: var(--codebot-success);
-  color: var(--codebot-success);
+  color: var(--codebot-text-on-status);
   font-size: var(--codebot-text-xl);
   font-weight: 650;
 }

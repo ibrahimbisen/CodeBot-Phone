@@ -12,6 +12,7 @@ import type {
   SlashCommandScreen,
   TurnStepDetail,
 } from "@codebot/contracts/ipc";
+import { hostChatCommand } from "@codebot/contracts/ipc";
 import type { AppTextKey } from "@codebot/i18n";
 import { isAgentTaskActive } from "@codebot/team-client/agent-tasks";
 import { Button, CopyButton, toast } from "@codebot/ui";
@@ -60,7 +61,11 @@ import { ComposerNotice } from "@codebot/ui/features/conversation/ComposerNotice
 import { ComposerReplyPreview } from "@codebot/ui/features/conversation/ComposerReplyPreview";
 import { ComposerSendControl } from "@codebot/ui/features/conversation/ComposerSendControl";
 import { ComposerStackCard } from "@codebot/ui/features/conversation/ComposerStackCard";
-import { ContextUsageMeter, type ContextUsageView } from "@codebot/ui/features/conversation/ContextUsage";
+import {
+  ComposerCompactionNotice,
+  ContextUsageMeter,
+  type ContextUsageView,
+} from "@codebot/ui/features/conversation/ContextUsage";
 import { ApprovalCard } from "@codebot/ui/features/conversation/ConversationPrompts";
 import { dayMarkerLabel } from "@codebot/ui/features/conversation/chat-day-markers";
 import { CHAT_TIME_GAP_MS, continuesSenderRun } from "@codebot/ui/features/conversation/chat-grouping";
@@ -73,6 +78,7 @@ import {
 import {
   DeleteMessageDialog,
   MessageActions,
+  MessageBody,
   MessageMenu,
   MessageMenuItems,
   type MessageMenuItemsProps,
@@ -86,6 +92,7 @@ import {
 } from "@codebot/ui/features/conversation/SelectionActions";
 import { SubagentGroup } from "@codebot/ui/features/conversation/Subagents";
 import type { SendShortcut } from "@codebot/ui/features/conversation/send-shortcut";
+import { slashCommandRoute } from "@codebot/ui/features/conversation/slash-command-route";
 import type { TurnActivityCounts } from "@codebot/ui/features/conversation/turn-summary";
 import { ComposerVoiceControls, type VoicePhase } from "@codebot/ui/features/conversation/VoiceRecordingMorph";
 import { type TextValue, useText } from "@codebot/ui/text";
@@ -102,6 +109,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
+import { createClearScreen } from "../createClearScreen";
 import { createComposerRowsResize } from "../createComposerRowsResize";
 import { type AgentThreadBranchSource, BranchDivider } from "./BranchDivider";
 import { MAIN_THREAD_ID } from "./thread-types";
@@ -147,10 +155,6 @@ function shownInThread(message: AgentMessage): boolean {
   );
 }
 
-/** The commands that start a new chat in the app (as `/clear` in the main composer). */
-const NEW_CHAT_COMMANDS: ReadonlySet<string> = new Set(["/clear", "/new", "/reset"]);
-/** The command that compacts the chat's context in the app. */
-const COMPACT_COMMAND = "/compact";
 /** `/btw <question>`: the app asks the side question (BTW) instead of sending the text to the agent. */
 const SIDE_QUESTION_COMMAND = /^\/btw(?:\s+([\s\S]*))?$/iu;
 
@@ -239,8 +243,11 @@ export interface AgentThreadViewProps {
   onRespondApproval: (decision: "accept" | "decline") => Promise<boolean>;
   context?: ContextUsageView | undefined;
   onCompactContext?: (() => Promise<void>) | undefined;
+  /** This view is the chat in the middle of the window: "Clear screen" of the command menu acts on it. */
+  screenCommand?: boolean | undefined;
   /** Runs `/clear`, `/new` and `/reset` as an app action (a new chat) instead of sending them to the agent. */
   onNewChat?: (() => void) | undefined;
+  hostClearsContext?: boolean | undefined;
   /** Runs `/btw <question>` as the app's side question (BTW). An empty question opens the BTW panel. */
   onSideQuestionCommand?: ((question: string) => void) | undefined;
   waitsForAnswer?: boolean | undefined;
@@ -284,6 +291,8 @@ export interface AgentThreadViewProps {
   selectionActions?: AgentThreadSelectionActions | undefined;
   failureText?: ((error: string) => string) | undefined;
   subagents?: AgentThreadSubagents | undefined;
+  /** When set, this notice takes the place of the composer: the reader cannot write here. */
+  readOnlyNote?: JSX.Element | undefined;
 }
 
 export interface AgentThreadSubagents {
@@ -388,6 +397,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       loadOlderNearTop(element);
     };
     const follow = new ResizeObserver(() => {
+      clearScreen.update();
       const anchor = olderAnchor;
       if (anchor && untrack(() => props.messages[0]?.id) !== anchor.firstId) {
         olderAnchor = undefined;
@@ -446,6 +456,11 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     return id ? messagesById().get(id) : undefined;
   };
   const [replyFocus, setReplyFocus] = createSignal(0);
+  const [dismissedCompaction, setDismissedCompaction] = createSignal<string>();
+  const shownCompaction = () => {
+    const value = props.context?.compaction;
+    return value && value.id !== dismissedCompaction() ? value : undefined;
+  };
   const replyAction = (message: AgentMessage) => {
     const onReply = props.onReply;
     if (!onReply) return undefined;
@@ -485,36 +500,58 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     }
     const text = props.draft.trim();
     if (draftEmpty() || sending() || voiceBusy()) return;
-    const command = (props.draftAttachments ?? []).length === 0 ? text.toLowerCase() : "";
+    const plain = (props.draftAttachments ?? []).length === 0;
+    const command = plain ? hostChatCommand(text) : null;
     const newChat = props.onNewChat;
-    if (newChat && NEW_CHAT_COMMANDS.has(command)) {
+    const hostClears = props.task && props.hostClearsContext;
+    if (newChat && command === "clear" && !hostClears) {
       props.onDraftChange("");
       newChat();
       return;
     }
-    const sideQuestion = props.onSideQuestionCommand;
-    const sideQuestionMatch = (props.draftAttachments ?? []).length === 0 ? SIDE_QUESTION_COMMAND.exec(text) : null;
-    if (sideQuestion && sideQuestionMatch) {
+    const sideQuestionMatch = plain ? SIDE_QUESTION_COMMAND.exec(text) : null;
+    if (sideQuestionMatch) {
+      const sideQuestion = props.onSideQuestionCommand;
+      if (!sideQuestion) return refuseCommand(t("slash.command.unavailable", { command: "/btw" }));
       props.onDraftChange("");
       sideQuestion((sideQuestionMatch[1] ?? "").trim());
       return;
     }
+    if (command === "compact" && !props.task) return refuseCommand(t("slash.compact.noChat"));
     const compact = props.task ? props.onCompactContext : undefined;
-    if (compact && command === COMPACT_COMMAND) {
+    if (compact && command === "compact") return compactFromText(compact, text);
+    const route = plain && command === null ? slashCommandRoute(props.slashCommands, text) : null;
+    if (route?.kind === "terminalOnly") return refuseCommand(t("slash.command.terminalOnly", { command: text }));
+    if (route?.kind === "screen" && props.onSlashScreen) {
       props.onDraftChange("");
-      setSending(true);
-      try {
-        await compact();
-      } catch {
-        props.onDraftChange(text);
-      } finally {
-        setSending(false);
-      }
+      props.onSlashScreen(route.screen);
       return;
     }
     setSending(true);
+    let sent = true;
     try {
-      await props.onSend(text);
+      sent = await props.onSend(text);
+    } finally {
+      setSending(false);
+    }
+    if (!sent && text.startsWith("/")) focusComposerEnd();
+  };
+  // A command that the app does not take stays in the box, with the caret at the end, and the reason shows.
+  // After the send ends: the box takes no focus while it is off.
+  const focusComposerEnd = () => window.setTimeout(() => setReplyFocus((current) => current + 1));
+  const refuseCommand = (reason: string) => {
+    toast.error(reason);
+    focusComposerEnd();
+  };
+  const compactFromText = async (compact: () => Promise<void>, text: string) => {
+    const taskId = props.task?.id;
+    setSending(true);
+    try {
+      await compact();
+      // The box empties only after the host took the command.
+      if (props.task?.id === taskId && props.draft.trim() === text) props.onDraftChange("");
+    } catch (error) {
+      refuseCommand(errorMessage(error, t("composer.context.compactFailed")));
     } finally {
       setSending(false);
     }
@@ -572,8 +609,37 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       ? (path: string, asWritten?: string) => open("workspace", agentId, path, asWritten)
       : undefined;
   };
-  const agentMessageText = (messageId: string) => {
+  const agentMessageText = (messageId: string, frame?: (body: JSX.Element) => JSX.Element) => {
     const message = () => props.messages.find((candidate) => candidate.exchange?.messageId === messageId);
+    if (frame) {
+      return (
+        <Show when={message()}>
+          {(current) =>
+            frame(
+              <MessageBody
+                message={{
+                  id: current().id,
+                  author: "agent",
+                  body: current().body,
+                  time: current().time,
+                  kind: "text",
+                }}
+                agents={props.agents}
+                skills={props.skills}
+                onSelectAgent={(agentId) => props.onSelectAgent?.(agentId)}
+                onOpenTag={props.onOpenTag}
+                onOpenLink={props.onOpenLink}
+                onPreview={props.onPreview}
+                onAttachmentAction={props.onAttachmentAction}
+                onOpenSharedFile={sharedFileOpener(current().exchange?.senderAgentId)}
+                onOpenWorkspaceFile={workspaceFileOpener(current().exchange?.senderAgentId)}
+                macWindowControls={props.macWindowControls}
+              />,
+            )
+          }
+        </Show>
+      );
+    }
     return (
       <Show when={message()}>
         {(current) => (
@@ -678,6 +744,23 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const shownRow = (message: AgentMessage) =>
     shownInThread(message) || (message.kind === "thinking" && props.stepsAbove?.(message.id) !== undefined);
   const shownRows = createMemo(() => props.messages.filter(shownRow));
+  // The id of the chat, not of the view: the side panel and a tab of one thread share a cleared screen.
+  const clearScreen = createClearScreen({
+    chat: () => `thread:${props.agent.id}:${props.task?.id ?? "new"}`,
+    rows: () =>
+      shownRows().map((message) => ({ id: message.id, reset: message.actionMarker?.kind === "context-reset" })),
+    latest: () => !props.newerMessages,
+    working: () => props.task?.state === "running",
+    rowElement: (_, id) => messageList?.querySelector(`[data-clear-row="${CSS.escape(id)}"]`),
+    following: () => atEnd,
+    follow: () => {
+      if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    },
+    stick: () => {
+      atEnd = true;
+    },
+    primary: untrack(() => props.screenCommand === true),
+  });
   const turnOutputShown = (turnId: string | null) =>
     turnId !== null &&
     shownRows().some(
@@ -835,6 +918,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       <section
         ref={(element: HTMLElement) => {
           scroller = element;
+          clearScreen.scroller(element);
           setSelectionScope(element);
           fades.bind(element);
           props.scrollRef?.(element);
@@ -851,6 +935,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           class="virtual-chat-list virtual-chat-list-static"
           ref={(element: HTMLDivElement) => {
             messageList = element;
+            clearScreen.content(element);
             fades.watch(element);
           }}
         >
@@ -929,6 +1014,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               return (
                 <div
                   class="virtual-chat-row"
+                  data-clear-row={message().id}
                   data-grouped={!card() && continuesRunIds().has(message().id) ? "sender" : undefined}
                   data-next-grouped={nextOpensRun()}
                 >
@@ -1101,190 +1187,213 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             )}
           </Show>
         </div>
+        <div aria-hidden="true" ref={clearScreen.spacer} />
       </section>
-      <div class="composer-wrap">
-        <div class="composer-stack">
-          <ComposerStackCard when={failed()}>
-            {(task) => {
-              const shown = () => failure(task().error);
-              return (
-                <ComposerNotice
-                  tone="danger"
-                  title={t("conversation.threads.view.failed")}
-                  body={shown().body}
-                  action={
-                    <Show when={shown().details}>
-                      {(details) => (
-                        <CopyButton
-                          value={details()}
-                          variant="outline"
-                          size="sm"
-                          label={t("agent.error.copyDetails")}
-                          onCopyError={() => toast.error(t("app.clipboard.copyFailed"))}
-                        />
-                      )}
-                    </Show>
-                  }
-                />
-              );
-            }}
-          </ComposerStackCard>
-          <ComposerStackCard when={props.awaiting?.length ? props.awaiting : undefined}>
-            {(items) => (
-              <AwaitingReplies items={items()} onOpenAgent={props.onOpenWaitingAgent ?? props.onSelectAgent} />
-            )}
-          </ComposerStackCard>
-          <Show when={props.queue}>
-            {(queue) => (
-              <>
-                <div
-                  class="agent-queue-slot"
-                  data-open={queueOpen() ? "true" : "false"}
-                  aria-hidden={queueOpen() ? undefined : "true"}
-                  inert={queueOpen() ? undefined : true}
-                >
-                  <div class="agent-queue-slot-inner">
-                    <Show when={queuePanelOwner()} keyed>
-                      {(_taskId) => (
-                        <QueuePanel
-                          deliveries={queueRows().deliveries}
-                          agents={props.agents}
-                          skills={props.skills}
-                          editingDeliveryId={queue().editingDeliveryId}
-                          canSteer={Boolean(props.task?.activeTurnId)}
-                          onSteer={queue().onSteer}
-                          steerNextId={steerHold.highlightedId()}
-                          onCancel={(deliveryId) => queue().onCancel(deliveryId)}
-                          onEdit={(delivery) => queue().onEdit(delivery)}
-                          onReorder={(deliveryIds) => queue().onReorder(deliveryIds)}
-                        />
-                      )}
-                    </Show>
+      <Show when={!props.readOnlyNote} fallback={props.readOnlyNote}>
+        <div class="composer-wrap">
+          <div class="composer-stack">
+            <ComposerStackCard when={failed()}>
+              {(task) => {
+                const shown = () => failure(task().error);
+                return (
+                  <ComposerNotice
+                    tone="danger"
+                    title={t("conversation.threads.view.failed")}
+                    body={shown().body}
+                    action={
+                      <Show when={shown().details}>
+                        {(details) => (
+                          <CopyButton
+                            value={details()}
+                            variant="outline"
+                            size="sm"
+                            label={t("agent.error.copyDetails")}
+                            onCopyError={() => toast.error(t("app.clipboard.copyFailed"))}
+                          />
+                        )}
+                      </Show>
+                    }
+                  />
+                );
+              }}
+            </ComposerStackCard>
+            <ComposerStackCard when={props.awaiting?.length ? props.awaiting : undefined}>
+              {(items) => (
+                <AwaitingReplies items={items()} onOpenAgent={props.onOpenWaitingAgent ?? props.onSelectAgent} />
+              )}
+            </ComposerStackCard>
+            <Show when={props.queue}>
+              {(queue) => (
+                <>
+                  <div
+                    class="agent-queue-slot"
+                    data-open={queueOpen() ? "true" : "false"}
+                    aria-hidden={queueOpen() ? undefined : "true"}
+                    inert={queueOpen() ? undefined : true}
+                  >
+                    <div class="agent-queue-slot-inner">
+                      <Show when={queuePanelOwner()} keyed>
+                        {(_taskId) => (
+                          <QueuePanel
+                            deliveries={queueRows().deliveries}
+                            agents={props.agents}
+                            skills={props.skills}
+                            editingDeliveryId={queue().editingDeliveryId}
+                            canSteer={Boolean(props.task?.activeTurnId)}
+                            onSteer={queue().onSteer}
+                            steerNextId={steerHold.highlightedId()}
+                            onCancel={(deliveryId) => queue().onCancel(deliveryId)}
+                            onEdit={(delivery) => queue().onEdit(delivery)}
+                            onReorder={(deliveryIds) => queue().onReorder(deliveryIds)}
+                          />
+                        )}
+                      </Show>
+                    </div>
                   </div>
-                </div>
-                <ComposerStackCard when={queue().editingDeliveryId}>
-                  {() => (
-                    <ComposerNotice
-                      body={t("composer.queueEdit.body")}
-                      action={
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          type="button"
-                          disabled={queue().editBusy}
-                          onClick={() => queue().onCancelEdit()}
-                        >
-                          {t("composer.queueEdit.cancel")}
-                        </Button>
-                      }
-                    />
-                  )}
-                </ComposerStackCard>
-              </>
+                  <ComposerStackCard when={queue().editingDeliveryId}>
+                    {() => (
+                      <ComposerNotice
+                        body={t("composer.queueEdit.body")}
+                        action={
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            type="button"
+                            disabled={queue().editBusy}
+                            onClick={() => queue().onCancelEdit()}
+                          >
+                            {t("composer.queueEdit.cancel")}
+                          </Button>
+                        }
+                      />
+                    )}
+                  </ComposerStackCard>
+                </>
+              )}
+            </Show>
+            <ComposerStackCard when={props.replyTo}>
+              {(message) => (
+                <ComposerReplyPreview
+                  message={message()}
+                  agents={props.agents}
+                  skills={props.skills}
+                  disabled={sending() || voicePhase() === "transcribing"}
+                  onCancel={() => props.onCancelReply?.()}
+                />
+              )}
+            </ComposerStackCard>
+          </div>
+          <Show when={shownCompaction()?.id} keyed>
+            {(id) => (
+              <ComposerCompactionNotice
+                startedAt={shownCompaction()?.startedAt ?? 0}
+                expectedMs={shownCompaction()?.expectedMs}
+                status={shownCompaction()?.status}
+                reason={shownCompaction()?.reason}
+                onDone={() => setDismissedCompaction(id)}
+              />
             )}
           </Show>
-          <ComposerStackCard when={props.replyTo}>
-            {(message) => (
-              <ComposerReplyPreview
-                message={message()}
+          <form
+            ref={(element) => {
+              composerForm = element;
+              draftRows.form(element);
+            }}
+            class="composer agent-thread-composer"
+            data-compact={hasRow() ? undefined : "true"}
+            data-has-attachments={hasRow() ? "" : undefined}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void send();
+            }}
+          >
+            <Show when={props.onRemoveAttachment}>
+              {(remove) => (
+                <ComposerAttachmentRow
+                  attachments={props.rowAttachments ?? []}
+                  pending={props.pendingImages}
+                  removeDisabled={sending() || voicePhase() === "transcribing"}
+                  onRemove={(attachment) => remove()(attachment)}
+                  macWindowControls={props.macWindowControls}
+                />
+              )}
+            </Show>
+            <div class="composer-input-label" ref={draftRows.label}>
+              <ComposerEditor
+                agentId={props.agent.id}
                 agents={props.agents}
                 skills={props.skills}
+                skillsLoadFailed={props.skillsLoadFailed}
+                slashCommands={props.slashCommands}
+                onSlashScreen={props.onSlashScreen}
+                mcpServers={props.mcpServers}
+                browserTabs={props.browserTabs}
+                threads={otherThreads()}
+                onOpenTag={props.onOpenTag}
+                attachments={props.draftAttachments}
+                value={props.draft}
+                placeholder={props.replyTo ? t("composer.placeholder.reply") : placeholder()}
+                ariaLabel={placeholder()}
+                focusRequest={(props.focusRequest ?? 0) + replyFocus()}
+                quoteRequest={quoteRequest()}
+                skillPickerRequest={skillPickerRequest()}
+                dictation={{ text: props.voice?.liveText ?? "", final: voicePhase() === "transcribing" }}
                 disabled={sending() || voicePhase() === "transcribing"}
-                onCancel={() => props.onCancelReply?.()}
+                sendShortcut={props.sendShortcut}
+                onSubmit={() => void send()}
+                onSteerQueued={steerHold.steerNext()}
+                onValueChange={props.onDraftChange}
+                onPasteFiles={props.onPasteFiles}
+                onOpenAttachment={props.onOpenDraftAttachment}
               />
-            )}
-          </ComposerStackCard>
-        </div>
-        <form
-          ref={(element) => {
-            composerForm = element;
-            draftRows.form(element);
-          }}
-          class="composer agent-thread-composer"
-          data-compact={hasRow() ? undefined : "true"}
-          data-has-attachments={hasRow() ? "" : undefined}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void send();
-          }}
-        >
-          <Show when={props.onRemoveAttachment}>
-            {(remove) => (
-              <ComposerAttachmentRow
-                attachments={props.rowAttachments ?? []}
-                pending={props.pendingImages}
-                removeDisabled={sending() || voicePhase() === "transcribing"}
-                onRemove={(attachment) => remove()(attachment)}
-                macWindowControls={props.macWindowControls}
-              />
-            )}
-          </Show>
-          <div class="composer-input-label" ref={draftRows.label}>
-            <ComposerEditor
-              agentId={props.agent.id}
-              agents={props.agents}
-              skills={props.skills}
-              skillsLoadFailed={props.skillsLoadFailed}
-              slashCommands={props.slashCommands}
-              onSlashScreen={props.onSlashScreen}
-              mcpServers={props.mcpServers}
-              browserTabs={props.browserTabs}
-              threads={otherThreads()}
-              onOpenTag={props.onOpenTag}
-              attachments={props.draftAttachments}
-              value={props.draft}
-              placeholder={props.replyTo ? t("composer.placeholder.reply") : placeholder()}
-              ariaLabel={placeholder()}
-              focusRequest={(props.focusRequest ?? 0) + replyFocus()}
-              quoteRequest={quoteRequest()}
-              skillPickerRequest={skillPickerRequest()}
-              dictation={{ text: props.voice?.liveText ?? "", final: voicePhase() === "transcribing" }}
-              disabled={sending() || voicePhase() === "transcribing"}
-              sendShortcut={props.sendShortcut}
-              onSubmit={() => void send()}
-              onSteerQueued={steerHold.steerNext()}
-              onValueChange={props.onDraftChange}
-              onPasteFiles={props.onPasteFiles}
-              onOpenAttachment={props.onOpenDraftAttachment}
-            />
-          </div>
-          <div class="composer-toolbar">
-            <ComposerAddMenu
-              open={addMenuOpen()}
-              onOpenChange={setAddMenuOpen}
-              disabled={sending() || voicePhase() === "transcribing"}
-              onAttach={props.onAttachFiles}
-              onPickSkill={() => setSkillPickerRequest((current) => current + 1)}
-              onSideQuestion={props.onSideQuestion}
-            />
-            <div class="composer-primary-actions">
-              <Show when={props.task?.id} keyed>
-                {(_taskId) => (
-                  <Show when={props.context}>
-                    {(usage) => <ContextUsageMeter usage={usage()} compact={props.onCompactContext} />}
-                  </Show>
-                )}
-              </Show>
-              <Show when={props.voice} fallback={sendButton()}>
-                {(voice) => (
-                  <ComposerVoiceControls
-                    phase={voice().phase}
-                    levels={voice().levels}
-                    elapsedSeconds={voice().elapsedSeconds}
-                    modelProgress={voice().modelProgress}
-                    blocked={voice().blocked || sending()}
-                    onStart={() => voice().onStart()}
-                    onCancel={() => voice().onCancel()}
-                    onFinish={() => voice().onFinish()}
-                    onSend={() => void send()}
-                    send={sendButton()}
-                  />
-                )}
-              </Show>
             </div>
-          </div>
-        </form>
-      </div>
+            <div class="composer-toolbar">
+              <ComposerAddMenu
+                open={addMenuOpen()}
+                onOpenChange={setAddMenuOpen}
+                disabled={sending() || voicePhase() === "transcribing"}
+                onAttach={props.onAttachFiles}
+                onPickSkill={() => setSkillPickerRequest((current) => current + 1)}
+                onSideQuestion={props.onSideQuestion}
+              />
+              <div class="composer-primary-actions">
+                <Show when={props.task?.id} keyed>
+                  {(_taskId) => (
+                    <Show when={props.context}>
+                      {(usage) => (
+                        <ContextUsageMeter
+                          usage={usage()}
+                          compact={props.onCompactContext}
+                          compactBlocked={
+                            props.task?.activeTurnId != null ? t("composer.context.compactWaitTurn") : undefined
+                          }
+                          clearScreen={clearScreen.canClear() ? clearScreen.clear : undefined}
+                        />
+                      )}
+                    </Show>
+                  )}
+                </Show>
+                <Show when={props.voice} fallback={sendButton()}>
+                  {(voice) => (
+                    <ComposerVoiceControls
+                      phase={voice().phase}
+                      levels={voice().levels}
+                      elapsedSeconds={voice().elapsedSeconds}
+                      modelProgress={voice().modelProgress}
+                      blocked={voice().blocked || sending()}
+                      onStart={() => voice().onStart()}
+                      onCancel={() => voice().onCancel()}
+                      onFinish={() => voice().onFinish()}
+                      onSend={() => void send()}
+                      send={sendButton()}
+                    />
+                  )}
+                </Show>
+              </div>
+            </div>
+          </form>
+        </div>
+      </Show>
       <DeleteMessageDialog
         messageId={deleteTargetId()}
         onDelete={deleteMessage}

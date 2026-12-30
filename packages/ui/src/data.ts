@@ -79,6 +79,8 @@ export interface AgentMessageMarkerModel {
   replyToMessageId: string | null;
   expectsReply: boolean;
   senderTaskId?: string;
+  /** The agents on other servers of this message, as the message keeps them. */
+  peers?: Array<{ id: string; name: string; server: string }>;
   expanded?: boolean;
 }
 
@@ -264,7 +266,7 @@ export interface AgentProfile {
   workspacePath?: string;
   avatarSeed: string;
   avatarHue: AvatarHue | null;
-  avatarColor?: AvatarColor | null;
+  avatarColor?: AvatarColor | null | undefined;
   chatColor?: AvatarColor | undefined;
   avatarUrl: string | null;
   marketplaceSource?: NonNullable<ClientAgentSummary["marketplaceSource"]>;
@@ -276,7 +278,7 @@ export interface AgentProfile {
 export type ComposerAgent = Pick<
   AgentProfile,
   "id" | "name" | "title" | "description" | "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl" | "chatColor"
->;
+> & { peer?: { name: string; server: string; online: boolean } };
 
 export type ComposerSkill = Pick<
   InstalledSkill,

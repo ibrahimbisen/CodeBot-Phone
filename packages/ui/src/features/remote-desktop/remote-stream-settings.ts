@@ -1,7 +1,7 @@
 import type { AppTextKey } from "@codebot/i18n";
 import { z } from "zod";
 
-export const REMOTE_STREAM_QUALITIES = ["auto", "low", "medium", "high", "max"] as const;
+export const REMOTE_STREAM_QUALITIES = ["auto", "low", "medium", "high", "max", "ultra"] as const;
 export const REMOTE_STREAM_RESOLUTIONS = ["auto", "native", "1080p", "720p"] as const;
 export const REMOTE_STREAM_FRAME_RATES = ["auto", "30", "60"] as const;
 
@@ -14,6 +14,8 @@ export interface RemoteStreamSettings {
   resolution: RemoteStreamResolution;
   frameRate: RemoteStreamFrameRate;
   stats: boolean;
+  actualSize: boolean;
+  macShortcuts: boolean;
 }
 
 export const DEFAULT_REMOTE_STREAM_SETTINGS: RemoteStreamSettings = {
@@ -21,11 +23,16 @@ export const DEFAULT_REMOTE_STREAM_SETTINGS: RemoteStreamSettings = {
   resolution: "auto",
   frameRate: "auto",
   stats: false,
+  actualSize: false,
+  macShortcuts: true,
 };
 
 export function sameRemoteStream(first: RemoteStreamSettings, second: RemoteStreamSettings): boolean {
   return (
-    first.quality === second.quality && first.resolution === second.resolution && first.frameRate === second.frameRate
+    first.quality === second.quality &&
+    first.resolution === second.resolution &&
+    first.frameRate === second.frameRate &&
+    first.actualSize === second.actualSize
   );
 }
 
@@ -35,6 +42,7 @@ export const REMOTE_STREAM_QUALITY_TEXT = {
   medium: "remoteDesktop.stream.quality.medium",
   high: "remoteDesktop.stream.quality.high",
   max: "remoteDesktop.stream.quality.max",
+  ultra: "remoteDesktop.stream.quality.ultra",
 } as const satisfies Record<RemoteStreamQuality, AppTextKey>;
 
 export const REMOTE_STREAM_RESOLUTION_TEXT = {
@@ -50,7 +58,7 @@ export const REMOTE_STREAM_FRAME_RATE_TEXT = {
   "60": "remoteDesktop.stream.frameRate.60",
 } as const satisfies Record<RemoteStreamFrameRate, AppTextKey>;
 
-export type RemoteStreamChoiceField = Exclude<keyof RemoteStreamSettings, "stats">;
+export type RemoteStreamChoiceField = "quality" | "resolution" | "frameRate";
 
 export type RemoteStreamTextKey =
   | (typeof REMOTE_STREAM_QUALITY_TEXT)[RemoteStreamQuality]
@@ -62,6 +70,7 @@ const QUALITY_BITRATE_KBPS = {
   medium: 10_000,
   high: 20_000,
   max: 50_000,
+  ultra: 100_000,
 } as const satisfies Record<Exclude<RemoteStreamQuality, "auto">, number>;
 
 const RESOLUTION_HEIGHT = { "1080p": 1080, "720p": 720 } as const;
@@ -73,6 +82,8 @@ const remoteStreamSettingsSchema = z.object({
   resolution: z.enum(REMOTE_STREAM_RESOLUTIONS).catch("auto"),
   frameRate: z.enum(REMOTE_STREAM_FRAME_RATES).catch("auto"),
   stats: z.boolean().catch(false),
+  actualSize: z.boolean().catch(false),
+  macShortcuts: z.boolean().catch(true),
 });
 
 export function parseRemoteStreamSettings(value: unknown): RemoteStreamSettings {
@@ -110,7 +121,7 @@ export function remoteStreamOverrides(
   const overrides: RemoteStreamOverrides = {};
   if (settings.quality !== "auto") overrides.bitrate = QUALITY_BITRATE_KBPS[settings.quality];
   if (settings.frameRate !== "auto") overrides.fps = Number(settings.frameRate);
-  const size = streamSize(settings.resolution, display);
+  const size = streamSize(settings.actualSize ? "native" : settings.resolution, display);
   if (size) {
     overrides.videoSize = "custom";
     overrides.videoSizeCustom = size;

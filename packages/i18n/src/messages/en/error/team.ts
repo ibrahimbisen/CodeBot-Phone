@@ -1,7 +1,7 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.team", {
-  "error.team.ownerNotLinked": "This host is not linked to an CodeBot owner account.",
+  "error.team.ownerNotLinked": "This host is not linked to a CodeBot owner account.",
   "error.team.ownerEmailRequired": "Sign in with the CodeBot email that created this host.",
   "error.team.hostNotConfigured": "The team host is not configured.",
   "error.team.alreadyConfigured": "The team server is already configured.",
@@ -99,11 +99,15 @@ export const messages = defineMessages("error.team", {
   "error.team.agentPublishUnsupported": "Publishing agents is not supported by this connection.",
   "error.team.agentUpdateUnsupported": "Updating agents is not supported by this connection.",
   "error.team.contextResetUnsupported": "Starting a new chat is not supported by this connection.",
+  "error.team.clearCommandUnsupported": "This server cannot clear the context yet. Update the server first.",
   "error.team.contextCompactUnsupported": "Compacting the context is not supported by this connection.",
   "error.team.messageDeleteUnsupported": "Deleting messages is not supported by this connection.",
   "error.team.workspaceDirectoryUnsupported": "Showing folders is not supported by this connection.",
   "error.team.conversationFileSearchUnsupported": "Searching files is not supported by this connection.",
   "error.team.threadMessageSearchUnsupported": "Searching side threads is not supported by this connection.",
+  "error.team.chatRewindUnsupported":
+    "This server cannot go back to an earlier message yet. Update CodeBot on the server.",
+  "error.team.checkerUnsupported": "This server does not have the Checker yet. Update CodeBot on the server.",
   "error.team.sideQuestionUnsupported": "Side questions are not supported by this connection.",
   "error.team.liveVoiceUnsupported":
     "This server does not support Codex live voice. Update CodeBot on the computer that runs it.",
@@ -127,6 +131,8 @@ export const messages = defineMessages("error.team", {
   "error.team.skillsUnsupported": "Skills are not supported by this connection.",
   "error.team.hostIdentityUnsupported": "Server identity changes are not supported by this connection.",
   "error.team.hostUpdateUnsupported": "Host updates are not supported by this connection.",
+  "error.team.peerMessagesUnsupported": "This server needs a newer version of CodeBot.",
+  "error.team.peerOwnerOnly": "Only your own servers can use this.",
   "error.team.hostTimezoneUnsupported": "The server timezone is not supported by this connection.",
   "error.team.hostSignalHomeUnsupported": "The Signal server choice is not supported by this connection.",
   "error.team.hostVoiceModelUnsupported":
@@ -202,6 +208,8 @@ export const messages = defineMessages("error.team", {
   "error.team.adminRequired": "Administrator access is required.",
   "error.team.mcpAccessStale": "Someone changed the access to this MCP server. Make your change again.",
   "error.team.mcpServerNotYours": "Only the person who added this MCP server, or an admin, can change it.",
+  "error.team.mcpPrivateAddressNotForMembers":
+    "Only the owner or an admin can use an MCP server on this computer or on a private network. Use a server with a public address.",
   "error.team.mcpLocalNotForMembers":
     "Only the owner or an admin can use an MCP server that runs a program on this computer. Use a server with an http or https address.",
   "error.team.browserOwnAgentOnly": "You can open a browser tab only for an agent that you made.",
@@ -209,10 +217,23 @@ export const messages = defineMessages("error.team", {
     "Only the owner or an admin can approve a request of an agent that you did not make. You can refuse it.",
   "error.team.computerUseNotForMembers": "Only the owner or an admin can let an agent use this computer.",
   "error.team.ownerRequired": "Only the owner of this server can do this.",
+  "error.team.remoteTerminalsUnsupported":
+    "This server cannot give terminals to other devices. Update CodeBot on the computer that runs it.",
+  "error.team.remoteDevServersUnsupported":
+    "This server cannot show its dev servers on other devices. Update CodeBot on the computer that runs it.",
+  "error.team.remoteToolsForbidden":
+    "You cannot use the terminals and dev servers of this computer. Its owner can allow it in the server settings.",
+  "error.team.terminalClosed": "This terminal is closed.",
+  "error.team.terminalLimit": "Too many terminals of this computer are open. Close one and try again.",
+  "error.team.terminalInputOrder": "Some typed text did not arrive. Open a new terminal.",
+  "error.team.terminalInputFull": "The program in this terminal does not read its input.",
+  "error.team.terminalFailed": "The terminal could not start.",
+  "error.team.devServerPortUnknown": "This dev server does not use that port.",
+  "error.team.devServerNoBrowser": "CodeBot on this computer has no browser, so it cannot show the page.",
   "error.team.requestTooLarge": "Request body is too large.",
   "error.team.signInRelayUnsupported": "This server cannot relay sign-ins. Update CodeBot on the host.",
   "error.team.connectorsUnsupported":
-    "This server cannot manage its connections from here. Update CodeBot on the host.",
+    "Connections do not work on a joined server yet. Manage them on the computer that runs the server.",
   "error.team.vaultUnsupported": "This server cannot open its Vault from here. Update CodeBot on the host.",
   "error.team.vaultResetReadable": "The Vault on this server can be read, so it was not reset.",
   "error.team.discordAccessUnsupported": "This server cannot set Discord roles. Update CodeBot on it.",

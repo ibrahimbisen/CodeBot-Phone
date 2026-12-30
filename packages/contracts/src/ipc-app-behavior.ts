@@ -9,6 +9,8 @@ export interface AppBehaviorPreference {
   keepAwakeOnBattery: boolean | null;
   keepAwakeLidClosed: boolean | null;
   quitGuard: QuitGuard | null;
+  restartAfterCrash: boolean | null;
+  backgroundEngine: boolean | null;
 }
 
 export interface AppBehaviorPreferenceChange {
@@ -18,4 +20,6 @@ export interface AppBehaviorPreferenceChange {
   keepAwakeOnBattery?: boolean;
   keepAwakeLidClosed?: boolean;
   quitGuard?: QuitGuard;
+  restartAfterCrash?: boolean;
+  backgroundEngine?: boolean;
 }

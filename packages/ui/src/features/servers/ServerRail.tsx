@@ -1,4 +1,4 @@
-import type { ServerConnectionState, ServerSummary } from "@codebot/contracts/ipc";
+import type { ServerAttentionChat, ServerConnectionState, ServerSummary } from "@codebot/contracts/ipc";
 import type { AppTextKey, AppTranslate } from "@codebot/i18n";
 import {
   BellOff,
@@ -18,10 +18,13 @@ import { createScrollFades } from "../../components/createScrollFades";
 import { createVerticalDragPreview } from "../../components/createVerticalDragPreview";
 import { useText } from "../../text";
 import { type ServerActionCallbacks, ServerActionItems, serverMuteDescription } from "./ServerActionItems";
+import { ServerAttentionCard, ServerAttentionMarks, serverAttentionStyle } from "./ServerAttention";
 import { type ServerLayoutChoice, ServerLayoutSubmenu } from "./ServerLayoutSubmenu";
-import { createServerUnreachable } from "./server-reachability";
+import { createServerColor, serverAttentionLabels, serverAttentionView } from "./server-attention";
+import { createServerUnreachable, createUnreachableRetry, unreachableStateKey } from "./server-reachability";
 
 const SERVER_RAIL_TOOLTIP_OPEN_DELAY = 150;
+const SERVER_CARD_CLOSE_DELAY = 120;
 
 const SERVER_STATE_LABELS = {
   online: "server.state.online",
@@ -32,14 +35,14 @@ const SERVER_STATE_LABELS = {
 } as const satisfies Record<ServerConnectionState, AppTextKey>;
 
 export function serverStatusLabels(
-  server: Pick<ServerSummary, "notificationsMuted" | "state">,
+  server: Pick<ServerSummary, "kind" | "notificationsMuted" | "state" | "issue">,
   t: AppTranslate,
   unreachable = false,
 ): string[] {
   return [
     ...(server.notificationsMuted ? [t("server.rail.notificationsMuted")] : []),
     ...(unreachable
-      ? [t("server.state.unreachable")]
+      ? [t(unreachableStateKey(server))]
       : server.state === "online"
         ? []
         : [t(SERVER_STATE_LABELS[server.state])]),
@@ -48,13 +51,13 @@ export function serverStatusLabels(
 
 /** Where the server runs and, for another computer, whether it is reachable: "This computer", "Another computer · offline". */
 export function serverPlaceLabel(
-  server: Pick<ServerSummary, "kind" | "state" | "thisComputer">,
+  server: Pick<ServerSummary, "kind" | "state" | "thisComputer" | "issue">,
   t: AppTranslate,
   unreachable = false,
 ): string {
   if (server.kind === "local" || server.thisComputer) return t("server.place.thisComputer");
   return t("server.place.otherComputer", {
-    state: t(unreachable ? "server.state.unreachable" : SERVER_STATE_LABELS[server.state]),
+    state: t(unreachable ? unreachableStateKey(server) : SERVER_STATE_LABELS[server.state]),
   });
 }
 
@@ -170,6 +173,7 @@ function HiddenServerFolder(props: { servers: HiddenServer[] }) {
 interface ServerRailProps extends ServerActionCallbacks {
   servers: ServerSummary[];
   onSelect: (serverId: string) => void;
+  onOpenChat?: ((serverId: string, chat: ServerAttentionChat) => void) | undefined;
   onReorder: (serverIds: string[]) => void;
   onAdd?: (() => void) | undefined;
   addCreatesServer?: boolean | undefined;
@@ -205,6 +209,7 @@ export function ServerRail(props: ServerRailProps) {
   let autoScrollVelocity = 0;
   let autoScrollFrame: number | null = null;
   const dragPreview = createVerticalDragPreview();
+  const retryUnreachable = createUnreachableRetry(() => props.onRetryUnreachable);
   const localServers = () => props.servers.filter((server) => server.kind === "local");
   const remoteServers = () => props.servers.filter((server) => server.kind === "remote");
 
@@ -410,6 +415,7 @@ export function ServerRail(props: ServerRailProps) {
             <ServerRailButton
               server={server()}
               onSelect={props.onSelect}
+              onOpenChat={props.onOpenChat}
               onOpenSettings={props.onOpenSettings}
               onLeave={props.onLeave}
               onDelete={props.onDelete}
@@ -420,6 +426,8 @@ export function ServerRail(props: ServerRailProps) {
               canRemove={props.canRemove}
               onHide={props.onHide}
               canHide={props.canHide}
+              onOpenRemoteWindow={props.onOpenRemoteWindow}
+              canOpenRemoteWindow={props.canOpenRemoteWindow}
               onSetMuted={props.onSetMuted}
               onOpenNotificationSettings={props.onOpenNotificationSettings}
               stacked={props.stacked}
@@ -466,6 +474,7 @@ export function ServerRail(props: ServerRailProps) {
                   <ServerRailButton
                     server={server()}
                     onSelect={props.onSelect}
+                    onOpenChat={props.onOpenChat}
                     onOpenSettings={props.onOpenSettings}
                     onLeave={props.onLeave}
                     onDelete={props.onDelete}
@@ -476,10 +485,13 @@ export function ServerRail(props: ServerRailProps) {
                     canRemove={props.canRemove}
                     onHide={props.onHide}
                     canHide={props.canHide}
+                    onOpenRemoteWindow={props.onOpenRemoteWindow}
+                    canOpenRemoteWindow={props.canOpenRemoteWindow}
                     onSetMuted={props.onSetMuted}
                     onOpenNotificationSettings={props.onOpenNotificationSettings}
                     stacked={props.stacked}
                     onMove={(direction) => moveServer(server().id, direction)}
+                    onRetryUnreachable={retryUnreachable}
                   />
                 </li>
               )}
@@ -592,6 +604,7 @@ function ServerRailButton(
   props: ServerActionCallbacks & {
     server: ServerSummary;
     onSelect: (serverId: string) => void;
+    onOpenChat?: ((serverId: string, chat: ServerAttentionChat) => void) | undefined;
     onMove?: (direction: -1 | 1) => void;
     stacked?: ServerLayoutChoice | undefined;
   },
@@ -600,12 +613,37 @@ function ServerRailButton(
   const [overlay, setOverlay] = createStore({ tooltipOpen: false, menuOpen: false });
   let trigger: HTMLElement | null = null;
   const unreachable = createServerUnreachable(() => props.server);
-  const buttonLabel = () =>
-    [
+  let card: HTMLElement | undefined;
+  const attention = () => serverAttentionView(props.server, unreachable());
+  const cardView = () => {
+    const view = attention();
+    return view && view.chats.length > 0 && props.onOpenChat ? view : null;
+  };
+  const color = createServerColor(() => props.server);
+  const ringShown = () => {
+    const view = attention();
+    return view !== null && (view.chats.length > 0 || view.working);
+  };
+  const closeTooltip = () =>
+    setOverlay((state) => {
+      state.tooltipOpen = false;
+    });
+  const openChat = (chat: ServerAttentionChat) => {
+    closeTooltip();
+    props.onOpenChat?.(props.server.id, chat);
+  };
+  const buttonLabel = () => {
+    const view = attention();
+    return [
       t("server.rail.buttonLabel", { name: props.server.name }),
       ...serverStatusLabels(props.server, t, unreachable()),
+      ...(view ? serverAttentionLabels(view, t) : []),
     ].join(", ");
+  };
   const muteDescription = () => serverMuteDescription(props.server, t, format);
+  const retryUnreachable = () => {
+    if (unreachable()) props.onRetryUnreachable?.(props.server.id);
+  };
   return (
     <Tooltip.Root
       open={overlay.tooltipOpen && !overlay.menuOpen}
@@ -617,7 +655,7 @@ function ServerRailButton(
       placement="right"
       gutter={10}
       openDelay={SERVER_RAIL_TOOLTIP_OPEN_DELAY}
-      closeDelay={0}
+      closeDelay={cardView() ? SERVER_CARD_CLOSE_DELAY : 0}
       skipDelayDuration={300}
     >
       <Tooltip.Trigger as="div" class="server-rail-tooltip-trigger">
@@ -636,9 +674,15 @@ function ServerRailButton(
             aria-label={buttonLabel()}
             aria-pressed={props.server.active ? "true" : "false"}
             data-unreachable={unreachable() ? "" : undefined}
+            data-attention={attention() ? (ringShown() ? "ring" : "") : undefined}
+            style={attention() ? serverAttentionStyle(color()) : {}}
             aria-keyshortcuts={props.onMove ? "Shift+F10 Alt+ArrowUp Alt+ArrowDown" : "Shift+F10"}
             data-cuelume-navigate=""
-            onClick={() => props.onSelect(props.server.id)}
+            onPointerEnter={retryUnreachable}
+            onClick={() => {
+              retryUnreachable();
+              props.onSelect(props.server.id);
+            }}
             onContextMenu={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
               trigger = event.currentTarget;
             }}
@@ -648,12 +692,15 @@ function ServerRailButton(
                 state.tooltipOpen = true;
               });
             }}
-            onBlur={() =>
-              setOverlay((state) => {
-                state.tooltipOpen = false;
-              })
-            }
+            onBlur={(event: FocusEvent) => {
+              if (!(event.relatedTarget instanceof Node && card?.contains(event.relatedTarget))) closeTooltip();
+            }}
             onKeyDown={(event: KeyboardEvent & { currentTarget: HTMLButtonElement }) => {
+              if (event.key === "ArrowRight" && cardView() && card?.isConnected) {
+                event.preventDefault();
+                card.querySelector("button")?.focus();
+                return;
+              }
               if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
                 event.preventDefault();
                 const bounds = event.currentTarget.getBoundingClientRect();
@@ -674,6 +721,9 @@ function ServerRailButton(
           >
             <span class="server-rail-mark" aria-hidden="true" />
             <ServerMark server={props.server} />
+            <Show when={attention()}>
+              {(view) => <ServerAttentionMarks view={view()} round={props.server.appearance?.shape === "cercle"} />}
+            </Show>
             <Show when={props.server.notificationsMuted}>
               <BellOff class="server-rail-muted size-3" aria-hidden="true" />
             </Show>
@@ -696,6 +746,8 @@ function ServerRailButton(
                 canRemove={props.canRemove}
                 onHide={props.onHide}
                 canHide={props.canHide}
+                onOpenRemoteWindow={props.onOpenRemoteWindow}
+                canOpenRemoteWindow={props.canOpenRemoteWindow}
               />
               <Show when={props.stacked}>
                 {(layout) => (
@@ -710,10 +762,37 @@ function ServerRailButton(
         </ContextMenu.Root>
       </Tooltip.Trigger>
       <Tooltip.Portal>
-        <Tooltip.Content class="server-rail-tooltip">
-          {`${props.server.name} · ${serverPlaceLabel(props.server, t, unreachable())}`}
-          {props.server.notificationsMuted ? ` · ${muteDescription()}` : ""}
-        </Tooltip.Content>
+        <Show
+          when={cardView()}
+          fallback={
+            <Tooltip.Content class="server-rail-tooltip">
+              {`${props.server.name} · ${serverPlaceLabel(props.server, t, unreachable())}`}
+              {props.server.notificationsMuted ? ` · ${muteDescription()}` : ""}
+            </Tooltip.Content>
+          }
+        >
+          {(view) => (
+            <Tooltip.Content
+              ref={(element: HTMLElement) => {
+                card = element;
+              }}
+              class="ui-motion-tooltip ui-popover-menu-surface server-attention-card"
+              onPointerDown={(event: PointerEvent) => event.preventDefault()}
+              onFocusOut={(event: FocusEvent) => {
+                const next = event.relatedTarget;
+                if (next instanceof Node && (card?.contains(next) || trigger?.contains(next))) return;
+                closeTooltip();
+              }}
+              onKeyDown={(event: KeyboardEvent) => {
+                if (event.key !== "ArrowLeft" && event.key !== "Escape") return;
+                event.preventDefault();
+                trigger?.focus();
+              }}
+            >
+              <ServerAttentionCard name={props.server.name} view={view()} onOpenChat={openChat} />
+            </Tooltip.Content>
+          )}
+        </Show>
       </Tooltip.Portal>
     </Tooltip.Root>
   );

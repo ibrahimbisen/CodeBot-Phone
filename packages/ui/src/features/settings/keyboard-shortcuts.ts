@@ -21,11 +21,10 @@ export const SHORTCUT_COMMANDS = [
   "toggleSidebar",
   "showShortcuts",
   "newChat",
-  "switchProject",
-  "splitPanel",
-  "closePanel",
+  "nextUnread",
   "openCommandMenu",
   "toggleTerminal",
+  "stashDraft",
 ] as const;
 
 export type ShortcutCommand = (typeof SHORTCUT_COMMANDS)[number];
@@ -62,7 +61,7 @@ function both(code: string, modifiers: ShortcutModifiers): { mac: ShortcutChord;
   return { mac: chord(code, modifiers, true), other: chord(code, modifiers, false) };
 }
 
-const DEFAULTS: Record<ShortcutCommand, ShortcutDefaults> = {
+const DEFAULTS: Record<ShortcutCommand, ShortcutDefaults | null> = {
   newThread: both("KeyO", { primary: true, shift: true }),
   previousThread: both("ArrowUp", { alt: true, shift: true }),
   nextThread: both("ArrowDown", { alt: true, shift: true }),
@@ -75,11 +74,10 @@ const DEFAULTS: Record<ShortcutCommand, ShortcutDefaults> = {
   toggleSidebar: both("KeyB", { primary: true }),
   showShortcuts: both("Slash", { primary: true }),
   newChat: both("KeyN", { primary: true, shift: true }),
-  switchProject: both("KeyJ", { primary: true, shift: true }),
-  splitPanel: both("KeyD", { primary: true, shift: true }),
-  closePanel: both("KeyX", { primary: true, shift: true }),
+  nextUnread: both("KeyJ", { primary: true }),
   openCommandMenu: both("KeyP", { primary: true, shift: true }),
   toggleTerminal: both("Backquote", { ctrl: true }),
+  stashDraft: null,
 };
 
 export const SHORTCUT_TITLES: Record<ShortcutCommand, AppTextKey> = {
@@ -95,16 +93,65 @@ export const SHORTCUT_TITLES: Record<ShortcutCommand, AppTextKey> = {
   toggleSidebar: "settings.shortcuts.command.toggleSidebar",
   showShortcuts: "settings.shortcuts.command.showShortcuts",
   newChat: "shortcut.command.newChat",
-  switchProject: "shortcut.command.switchProject",
-  splitPanel: "shortcut.command.splitPanel",
-  closePanel: "shortcut.command.closePanel",
+  nextUnread: "shortcut.command.nextUnread",
   openCommandMenu: "shortcut.command.openCommandMenu",
   toggleTerminal: "shortcut.command.toggleTerminal",
+  stashDraft: "shortcut.command.stashDraft",
 };
 
-export type FixedShortcut = "openSettings" | "steerQueued" | "stopAllAgents" | "switchServer" | "zoom";
+export const SHORTCUT_DESCRIPTIONS: Partial<Record<ShortcutCommand, AppTextKey>> = {
+  stashDraft: "shortcut.command.stashDraft.description",
+};
+
+const DESKTOP_ONLY_COMMANDS: ReadonlySet<ShortcutCommand> = new Set(["newChat", "openCommandMenu", "toggleTerminal"]);
+
+export function shortcutCommands(environment: ShortcutEnvironment): readonly ShortcutCommand[] {
+  return environment.browser
+    ? SHORTCUT_COMMANDS.filter((command) => !DESKTOP_ONLY_COMMANDS.has(command))
+    : SHORTCUT_COMMANDS;
+}
+
+export function alternateShortcuts(
+  command: ShortcutCommand,
+  environment: ShortcutEnvironment,
+): readonly ShortcutChord[] {
+  const mac = environment.platform === "darwin";
+  if (command === "newChat") return environment.browser ? [] : [chord("KeyN", { primary: true }, mac)];
+  if (command === "previousThread")
+    return [chord("Tab", { ctrl: true, shift: true }, mac), chord("BracketLeft", { primary: true, shift: true }, mac)];
+  if (command === "nextThread")
+    return [chord("Tab", { ctrl: true }, mac), chord("BracketRight", { primary: true, shift: true }, mac)];
+  return [];
+}
+
+export type FixedShortcut =
+  | "newChat"
+  | "previousThread"
+  | "nextThread"
+  | "openSettings"
+  | "steerQueued"
+  | "findNext"
+  | "quoteSelection"
+  | "closeTab"
+  | "closeWindow"
+  | "reload"
+  | "fullScreen"
+  | "stopAllAgents"
+  | "switchServer"
+  | "zoom"
+  | "quit";
 
 export const FIXED_SHORTCUT_TITLES: Record<FixedShortcut, AppTextKey> = {
+  newChat: "shortcut.command.newChat",
+  previousThread: "settings.shortcuts.command.previousThread",
+  nextThread: "settings.shortcuts.command.nextThread",
+  findNext: "shortcut.command.findNext",
+  quoteSelection: "chat.selection.quote",
+  closeTab: "shortcut.command.closeTab",
+  closeWindow: "shortcut.command.closeWindow",
+  reload: "shortcut.command.reload",
+  fullScreen: "shortcut.command.fullScreen",
+  quit: "shortcut.command.quit",
   openSettings: "settings.shortcuts.command.openSettings",
   steerQueued: "settings.shortcuts.command.steerQueued",
   stopAllAgents: "settings.shortcuts.command.stopAllAgents",
@@ -113,14 +160,45 @@ export const FIXED_SHORTCUT_TITLES: Record<FixedShortcut, AppTextKey> = {
 };
 
 export function fixedShortcuts(environment: ShortcutEnvironment): readonly FixedShortcut[] {
-  return environment.browser
-    ? ["openSettings", "steerQueued"]
-    : ["openSettings", "steerQueued", "stopAllAgents", "switchServer", "zoom"];
+  const everywhere: readonly FixedShortcut[] = [
+    "previousThread",
+    "nextThread",
+    "openSettings",
+    "steerQueued",
+    "findNext",
+    "quoteSelection",
+  ];
+  if (environment.browser) return everywhere;
+  const desktop: FixedShortcut[] = [
+    "newChat",
+    ...everywhere,
+    "closeTab",
+    "closeWindow",
+    "reload",
+    "fullScreen",
+    "stopAllAgents",
+    "switchServer",
+    "zoom",
+  ];
+  if (environment.platform !== "win32") desktop.push("quit");
+  return desktop;
 }
 
 export function fixedShortcutChords(fixed: FixedShortcut, environment: ShortcutEnvironment): readonly ShortcutChord[] {
   const mac = environment.platform === "darwin";
   const primary = (code: string) => chord(code, { primary: true }, mac);
+  if (fixed === "newChat" || fixed === "previousThread" || fixed === "nextThread")
+    return alternateShortcuts(fixed, environment);
+  if (fixed === "findNext") return [primary("KeyG"), chord("KeyG", { primary: true, shift: true }, mac)];
+  if (fixed === "quoteSelection") return [chord("Period", { primary: true, shift: true }, mac)];
+  if (fixed === "closeTab") return [primary("KeyW")];
+  if (fixed === "closeWindow") {
+    const shifted = chord("KeyW", { primary: true, shift: true }, mac);
+    return mac ? [shifted] : [shifted, chord("F4", { alt: true }, mac)];
+  }
+  if (fixed === "reload") return [primary("KeyR")];
+  if (fixed === "fullScreen") return [mac ? chord("KeyF", { ctrl: true, meta: true }, mac) : chord("F11", {}, mac)];
+  if (fixed === "quit") return [primary("KeyQ")];
   if (fixed === "openSettings") return [primary("Comma")];
   if (fixed === "steerQueued") return [chord("Enter", { alt: true }, mac)];
   if (fixed === "stopAllAgents") return [primary("Period")];
@@ -128,8 +206,9 @@ export function fixedShortcutChords(fixed: FixedShortcut, environment: ShortcutE
   return [primary("Equal"), primary("Minus"), primary("Digit0")];
 }
 
-export function defaultShortcut(command: ShortcutCommand, environment: ShortcutEnvironment): ShortcutChord {
+export function defaultShortcut(command: ShortcutCommand, environment: ShortcutEnvironment): ShortcutChord | null {
   const defaults = DEFAULTS[command];
+  if (!defaults) return null;
   return environment.platform === "darwin" ? defaults.mac : defaults.other;
 }
 
@@ -137,7 +216,7 @@ export function resolveShortcut(
   command: ShortcutCommand,
   overrides: ShortcutOverrides,
   environment: ShortcutEnvironment,
-): ShortcutChord {
+): ShortcutChord | null {
   return overrides[command] ?? defaultShortcut(command, environment);
 }
 
@@ -204,6 +283,11 @@ export function isReservedShortcut(key: ShortcutChord, environment: ShortcutEnvi
 
 export const sameShortcut = sameTalkKey;
 
+export function isSameBinding(first: ShortcutChord | null, second: ShortcutChord | null): boolean {
+  if (!first || !second) return first === second;
+  return sameShortcut(first, second);
+}
+
 export function withShortcut(
   overrides: ShortcutOverrides,
   command: ShortcutCommand,
@@ -231,7 +315,11 @@ export function shortcutRefusal(
   if (!isValidShortcut(key)) return { kind: "invalid" };
   if (isReservedShortcut(key, environment)) return { kind: "reserved" };
   const owner = SHORTCUT_COMMANDS.find(
-    (other) => other !== command && sameShortcut(resolveShortcut(other, overrides, environment), key),
+    (other) =>
+      other !== command &&
+      [resolveShortcut(other, overrides, environment), ...alternateShortcuts(other, environment)].some(
+        (taken) => taken !== null && sameShortcut(taken, key),
+      ),
   );
   return owner ? { kind: "taken", command: owner } : null;
 }
@@ -277,10 +365,30 @@ function movesCaret(key: ShortcutChord): boolean {
   return !key.ctrl && !key.meta && !key.shift && key.code.startsWith("Arrow");
 }
 
+export function shortcutDigit(event: Pick<ShortcutKeyEvent, "code" | "key">): number | null {
+  const typed = /^[0-9]$/.test(event.key ?? "") ? event.key : /^Digit([0-9])$/.exec(event.code ?? "")?.[1];
+  const digit = Number(typed);
+  return digit >= 1 && digit <= 9 ? digit : null;
+}
+
+export function commandMatches(
+  event: ShortcutKeyEvent,
+  command: ShortcutCommand,
+  overrides: ShortcutOverrides,
+  environment: ShortcutEnvironment,
+): boolean {
+  const bound = resolveShortcut(command, overrides, environment);
+  if (bound && shortcutMatches(event, bound)) return true;
+  return alternateShortcuts(command, environment).some(
+    (key) => shortcutMatches(event, key) && !Object.values(overrides).some((override) => sameShortcut(override, key)),
+  );
+}
+
 export function shortcutMatches(event: ShortcutKeyEvent, key: ShortcutChord): boolean {
   if (event.isComposing === true || shortcutCodeOfEvent(event) !== key.code) return false;
   if (event.ctrlKey !== key.ctrl || event.altKey !== key.alt) return false;
-  if (event.shiftKey !== key.shift || event.metaKey !== key.meta) return false;
+  const shiftTypesTheKey = key.code === "Slash" && event.key === "/" && !key.shift;
+  if ((event.shiftKey !== key.shift && !shiftTypesTheKey) || event.metaKey !== key.meta) return false;
   return !(movesCaret(key) && editableTarget(event.target));
 }
 

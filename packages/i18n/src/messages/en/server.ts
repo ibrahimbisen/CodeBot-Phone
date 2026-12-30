@@ -6,7 +6,10 @@ export const messages = defineMessages("server", {
   "server.connection.connecting": "Connecting to {name}",
   "server.connection.reconnecting": "Reconnecting to {name}",
   "server.connection.blocked": "{name} needs your attention",
-  "server.connection.nextRetry": "Next attempt in {seconds} seconds.",
+  "server.connection.nextRetry": {
+    one: "Next attempt in {count} second.",
+    other: "Next attempt in {count} seconds.",
+  },
   "server.connection.loadingHint": "You can select another server while this one loads.",
   "server.connection.cachedHint": "Loaded content and drafts are kept. Server actions will resume after reconnection.",
   "server.connection.computerOffline":
@@ -30,7 +33,7 @@ export const messages = defineMessages("server", {
 
   "server.status.steps": "Connection steps",
   "server.status.updateCause": "{name} restarts to install CodeBot {version}.",
-  "server.status.updateCauseNoVersion": "{name} restarts to install an CodeBot update.",
+  "server.status.updateCauseNoVersion": "{name} restarts to install a CodeBot update.",
   "server.status.connectCause": "This app connects to {name}.",
   "server.status.connectionCause": "This app lost its connection to {name}. It connects again automatically.",
   "server.status.stepUpdate": "Install the update",
@@ -90,7 +93,7 @@ export const messages = defineMessages("server", {
   "server.install.description":
     "Run this command on a Linux computer or VPS that you own. It installs CodeBot and adds the server to this account.",
   "server.install.requirements":
-    "Works on Ubuntu or Debian with systemd, on an x86-64 processor. A Mac, a Windows computer or an ARM computer cannot be added this way yet.",
+    "Works on Ubuntu or Debian with systemd, on an x86-64 processor. A Mac, a Windows computer or an ARM computer cannot be added this way yet. The server runs the last version of CodeBot for Linux servers and gets no newer versions for now.",
   "server.install.making": "Making a command for this account…",
   "server.install.failed":
     "CodeBot could not make a command. Make sure that you are signed in to your CodeBot account (Settings > Profile), then try again.",
@@ -136,6 +139,7 @@ export const messages = defineMessages("server", {
   "server.state.error": "error",
   "server.state.incompatible": "incompatible",
   "server.state.unreachable": "can't be reached",
+  "server.state.reconnecting": "Reconnecting…",
   "server.menu.open": "Open server menu for {name}",
   "server.menu.label": "Server menu",
   "server.menu.layout": "Server layout",
@@ -144,6 +148,12 @@ export const messages = defineMessages("server", {
   "server.menu.layoutMenu": "Server menu",
   "server.rail.moved": "Moved server to position {position} of {total}.",
   "server.rail.label": "Servers",
+  "server.rail.newAnswers": { one: "{count} new answer", other: "{count} new answers" },
+  "server.rail.needsYou": { one: "{count} needs you", other: "{count} need you" },
+  "server.rail.agentsWork": "agents work",
+  "server.rail.waitsForAnswer": "Waits for your answer",
+  "server.rail.newAnswer": "New answer",
+  "server.rail.more": "+{count} more",
   "server.rail.addRemote": "Add remote server",
   "server.rail.add": "Add a server",
   "server.rail.buttonLabel": "{name} server",
@@ -164,6 +174,17 @@ export const messages = defineMessages("server", {
   "server.rail.hiddenServers": "Hidden servers",
   "server.rail.hideFailed": "Could not hide {name}",
   "server.rail.showFailed": "Could not show {name}",
+  "server.listProblem.damagedTitle": "Your server list was damaged",
+  "server.listProblem.goneTitle": "Your server list was gone",
+  "server.listProblem.unreadableTitle": "CodeBot cannot read your server list",
+  "server.listProblem.restored": "CodeBot uses the last good copy of the list. If a server is missing, join it again.",
+  "server.listProblem.lost":
+    "There is no good copy of the list. The servers of your account come back when you are signed in. Join other servers again.",
+  "server.listProblem.kept": "The damaged file is kept: {file}",
+  "server.listProblem.newer":
+    "A newer version of CodeBot wrote the list. Update CodeBot to see your servers. The file does not change.",
+  "server.listProblem.unreadable":
+    "Your servers do not show until CodeBot can read this file: {file}. Restart CodeBot to try again. The file does not change.",
   "server.select.failedTitle": "Could not select the server",
   "server.select.failedDescription": "Could not switch servers. Try again.",
   "server.select.openNotificationFailed": "Could not switch to that computer. Open it from the server list.",
@@ -237,6 +258,7 @@ export const messages = defineMessages("server", {
   "server.settings.imageReadFailed": "CodeBot could not read this image.",
   "server.settings.copyFailedTitle": "Copy failed",
   "server.settings.copyFailed": "CodeBot could not copy this value.",
+  "server.settings.linkFailedTitle": "Other devices cannot connect",
   "server.settings.unavailableTitle": "Server settings unavailable",
   "server.settings.reset": "Reset",
   "server.settings.unsavedChanges": "Unsaved changes",
@@ -331,6 +353,11 @@ export const messages = defineMessages("server", {
     "New routines use this timezone when the message does not give the sender's timezone. On a server, the browser also uses it after the next restart.",
   "server.settings.timezoneAutomatic": "Automatic ({zone})",
   "server.settings.timezoneLoadFailed": "Could not load the server timezone.",
+  "server.settings.peerMessagesTitle": "Your other servers",
+  "server.settings.peerMessages": "Agents of my other servers can message agents here",
+  "server.settings.peerMessagesDescription":
+    "Only servers of your own account. A message from an agent is never your approval.",
+  "server.settings.peerMessagesUnavailable": "Publish this server to use this.",
   "server.settings.machinePickTitle": "Auto computer choice",
   "server.settings.machinePick": "Use this computer for new agents",
   "server.settings.machinePickDescription":
@@ -341,6 +368,7 @@ export const messages = defineMessages("server", {
   "server.settings.machinePickManual": "Manual only",
   "server.settings.machinePickLoad": "Now: CPU {cpu}% used, memory {memory}% used.",
   "server.settings.machinePickLoadGpu": "Now: CPU {cpu}% used, memory {memory}% used, GPU {gpu}% used.",
+  "server.settings.machinePickReading": "Reading the load of this computer…",
   "server.settings.machinePickNoLoad":
     "This computer does not send its load to you. Auto uses it only when no other computer sends its load.",
   "server.settings.connectionTitle": "Connection",
@@ -469,7 +497,22 @@ export const messages = defineMessages("server", {
   "server.settings.restartStepStart": "Start the server",
   "server.settings.restartStepStartDetail": "Files, chats and agents stay as they are.",
   "server.members.removeTitle": "Remove {name}?",
-  "server.members.removeDescription": "This person will lose access to the server and its shared conversations.",
+  "server.members.removeDescription":
+    "{name} loses all access to this server at once: the agents, the chats and the shared projects. The running work, the routines and the MCP servers of {name} stop. If {name} joins again, you must share each project again.",
+  "server.members.removeGuestChats": {
+    one: "{name} is also a guest in the chat {chats}. This access ends too.",
+    other: "{name} is also a guest in {count} chats: {chats}. This access ends too.",
+  },
+  "server.members.removeGuestChatsKept": {
+    one: "{name} stays a guest in the chat {chats}, and sees nothing else on this server.",
+    other: "{name} stays a guest in {count} chats: {chats}, and sees nothing else on this server.",
+  },
+  "server.members.removeGuestChatsUnknown": "If {name} is a guest in a chat of this server, this access ends too.",
+  "server.members.removeKeepChats": {
+    one: "Keep {name} as a guest in this chat",
+    other: "Keep {name} as a guest in these chats",
+  },
+  "server.members.removeUnnamedChat": "a chat that you are not in",
   "server.members.remove": "Remove member",
   "server.members.title": "Server members",
   "server.guests.title": "Guests",
@@ -492,6 +535,7 @@ export const messages = defineMessages("server", {
   "server.members.limitCount": { other: "{count} of {limit} members" },
   "server.members.search": "Search members",
   "server.members.noMatch": "No members match this search.",
+  "server.members.loadFailed": "The members could not load.",
   "server.members.inactiveTitle": "Inactive members",
   "server.members.inactiveDescription": "Remove an inactive member before inviting them again.",
   "server.members.actionsFor": "Actions for {name}",
@@ -538,6 +582,8 @@ export const messages = defineMessages("server", {
   "server.audit.memberLeft": "{member} left the server",
   "server.audit.memberRemoved": "{member} was removed from the server",
   "server.audit.memberRole": "{member}: {change}",
+  "server.audit.terminalOpened": "{member} opened a terminal on this computer",
+  "server.audit.terminalClosed": "A terminal of {member} on this computer closed",
   "server.audit.roleCreated": "Created the {role} role",
   "server.audit.roleRenamed": "Renamed {change}",
   "server.audit.roleDeleted": "Deleted the {role} role",
@@ -551,7 +597,7 @@ export const messages = defineMessages("server", {
   "server.invite.invalidEmail": "Enter a valid email address.",
   "server.invite.title": "Invite people",
   "server.invite.description":
-    "Single-use invitations expire after 24 hours. A permanent link never expires and works for anyone who has it.",
+    "An invitation to a person lasts 30 days. A single-use link lasts 7 days. A permanent link never expires and works for anyone who has it.",
   "server.invite.method": "Invitation method",
   "server.invite.link": "Invite link",
   "server.invite.permaLink": "Perma link",
@@ -591,6 +637,7 @@ export const messages = defineMessages("server", {
   "server.invite.noPending": "No pending invitations.",
   "server.invite.emptyTitle": "Send the first {word}.",
   "server.invite.emptyWord": "one",
+  "server.invite.emptyExample": "Example. These are not real invitations.",
   "server.invite.neverExpires": { one: "Never expires · {count} join", other: "Never expires · {count} joins" },
   "server.invite.expires": "Expires {date}",
   "server.invite.revoke": "Revoke",
@@ -608,6 +655,7 @@ export const messages = defineMessages("server", {
   "server.desktop.clientUpdateRequired": "Client update required",
   "server.desktop.hostUpdateRequired": "Host update required",
   "server.desktop.connectionUnavailable": "Connection unavailable",
+  "server.desktop.notOffered": "Not available",
   "server.desktop.hostOffline": "Host is offline",
   "server.desktop.hostOfflineDescription": "Reconnect to the host before you open its desktop.",
   "server.desktop.hostUpdateDescription": "Update CodeBot on the host to use remote control.",
@@ -618,7 +666,8 @@ export const messages = defineMessages("server", {
   "server.desktop.serviceNotReadyDescription":
     "Start Remote Control to check the host components and permissions. The host will report any setup error.",
   "server.desktop.remoteControl": "Remote control",
-  "server.desktop.startHint": "Start Remote Control from the monitor button in the server header.",
+  "server.desktop.startHint":
+    "To control it, use the monitor button at the top of a chat of this server, or open My computers.",
   "server.desktop.accessLabel": "Who can control this computer",
   "server.desktop.accessDescription": "The members who can open the desktop of this computer from another device.",
   "server.desktop.accessOwner": "Only the owner",
@@ -626,24 +675,71 @@ export const messages = defineMessages("server", {
   "server.desktop.accessMembers": "All members",
   "server.desktop.askLabel": "Ask on this computer",
   "server.desktop.askDescription":
-    "Each session waits until a person at this computer allows it. With no answer in 30 seconds, CodeBot refuses it.",
+    "A session of another person waits until somebody at this computer allows it. With no answer in 30 seconds, CodeBot refuses it. The owner is not asked.",
   "server.desktop.activeTitle": "Active remote desktop sessions: {active}",
   "server.desktop.activeDescription": "Ends each session now. Members can ask again.",
   "server.desktop.stopAll": "Stop all remote control",
   "server.desktop.policyLoadFailed": "Could not load the remote control settings.",
   "server.desktop.policySaveFailed": "Could not save the remote control settings.",
+  "server.tools.accessLabel": "Who can use terminals and dev servers on this computer",
+  "server.tools.accessDescription":
+    "The members who can open a terminal and start dev servers here from another device. A terminal gives full control of this computer.",
+  "server.tools.policyLoadFailed": "Could not load the terminal settings.",
+  "server.tools.policySaveFailed": "Could not save the terminal settings.",
   "server.desktop.stopFailed": "Could not stop remote control.",
   "server.desktop.lockedLabel": "Allow access when this computer is locked",
   "server.desktop.lockedDescriptionWindows":
-    "Off by default. When on, remote desktop also shows the lock screen, the sign-in screen and administrator prompts, so you can unlock this computer from far away. CodeBot installs a Windows service that runs as the system account only during a remote desktop session. Windows asks for administrator approval. Remote desktop still needs CodeBot to run: after a restart or a sign-out, sign in at the computer first.",
+    "Off by default. When on, the owner of this server can also see and control the lock screen and the administrator prompts of this PC, and send Ctrl+Alt+Del. Admins, members and guests cannot. CodeBot installs a Windows service that runs only when a remote session needs it. Windows asks for administrator approval. For Ctrl+Alt+Del it also sets the Windows policy that lets a service send it; turning this off restores the policy. After an app update, CodeBot updates this part by itself. After a restart or a sign-out, sign in at the PC first. When this is on, you can also allow access before sign-in.",
   "server.desktop.lockedDescriptionMac":
-    "Off by default. When on, remote desktop also shows the macOS login window when this Mac switches to it while you stay signed in (Switch User). macOS asks for an administrator password to install a login window helper. The normal lock screen, a Mac after a restart or a sign-out, and the FileVault unlock screen stay out of reach.",
+    "Off by default. When on, the owner of this server can also see and control the lock screen of this Mac and type the password there. Admins, members and guests cannot. CodeBot stores no password. After the unlock, the Mac stays open for a person in the room, so lock it when you are done. After a restart or a sign-out, sign in at the Mac first, or allow access before sign-in below.",
+  "server.desktop.lockedRemoteDescription":
+    "Off by default. When on, you, the owner of this server, can see and control the lock screen of {name} and type the password there from another computer. Admins, members and guests cannot. CodeBot stores no password. After the unlock, that Mac stays open for a person in the room, so lock it when you are done. It does not work before the first sign-in after a restart.",
+  "server.desktop.lockedRemoteConfirm":
+    "Allow access when {name} is locked? Only you, the owner of this server, can then see its lock screen and type there.",
+  "server.desktop.lockedRemoteAllow": "Allow",
+  "server.desktop.lockedRemoteUnavailable":
+    "Could not read the locked-screen setting of {name}. If its CodeBot is older, update it first in Updates.",
+  "server.desktop.beforeSignInLabel": "Allow access before sign-in",
+  "server.desktop.beforeSignInDescriptionWindows":
+    "Off by default. When on, the owner of this server can also reach this computer after a restart or a sign-out, see its sign-in screen and sign in from there. Admins, members and guests cannot. Before sign-in it gives the screen, the mouse and the keyboard, and nothing else. CodeBot installs a second service and keeps the key of this server in a folder that only Windows and administrators can change. Windows asks for administrator approval. CodeBot also starts itself at sign-in. This works until you turn it off here, also while “Publish this server” is off.",
+  "server.desktop.beforeSignInUpdateWindows":
+    "The setup for access before sign-in is not the one of this server any more. Update it.",
+  "server.desktop.beforeSignInApproved": "Administrator approval: given",
+  "server.desktop.beforeSignInOpenAtLogin": "Start at sign-in: on",
+  "server.desktop.beforeSignInNotOpenAtLogin":
+    "Start at sign-in: off. CodeBot cannot take over after you sign in. Turn on “Open at login” in Settings.",
+  "server.desktop.linuxShareLabel": "Allow remote desktop on this computer",
+  "server.desktop.linuxShareDescription":
+    "Off by default. When on, the owner of this server can see and control the screen of this computer and use its clipboard from another computer. Admins and members can too if “Who can control this computer” above includes them. It needs an X11 session.",
+  "server.desktop.linuxShareRemoteDescription":
+    "Off by default. When on, you, the owner of this server, can see and control the screen of {name} and use its clipboard from another computer.",
+  "server.desktop.linuxShareRemoteConfirm": "Allow remote desktop on {name}?",
+  "server.desktop.beforeSignInDescriptionLinux":
+    "Off by default. When on, the whole CodeBot app, with its agents and routines, starts after a restart without a sign-in, on a virtual desktop of its own, and keeps running when you sign out. Remote desktop then shows that virtual desktop. Use it on a computer at whose screen nobody signs in. It needs Xvfb and a small desktop (xfce4 or openbox), which CodeBot does not install.",
   "server.desktop.lockedUpdate":
     "The locked-screen helper is older than this app. Update it so that remote desktop keeps working while this computer is locked.",
+  "server.desktop.lockedUpdateWindows":
+    "Press Update at this PC one time. Windows asks for an administrator password. After that, CodeBot updates this part by itself after each app update.",
   "server.desktop.lockedUpdateAction": "Update",
   "server.desktop.lockedWaiting": "Approve the change in the system dialog on this computer.",
   "server.desktop.lockedLoadFailed": "Could not read the locked-screen access setting.",
   "server.desktop.lockedSaveFailed": "Could not change the locked-screen access setting.",
+  "server.desktop.beforeSignInDescriptionMac":
+    "Off by default. When on, the owner of this server can also see and control the login window of this Mac, after a restart and after a sign-out. Admins, members and guests cannot. CodeBot installs a helper that runs with administrator rights at the login window only. macOS asks for an administrator password. The helper keeps the key of this computer in a file that only an administrator can read, and no account password. This works until you turn it off here, also while “Publish this server” is off. Off removes the helper and the file. The Mac must be awake.",
+  "server.desktop.beforeSignInFileVault":
+    "FileVault is on. After a restart, this Mac cannot be reached until somebody unlocks its disk. A Mac with Apple silicon and macOS 26 or later can be unlocked with SSH from another computer on your network, if Remote Login is on.",
+  "server.desktop.beforeSignInUpdate": "Set this up again so that it matches this app and this computer.",
+  "server.desktop.beforeSignInScreenRecording": "Screen Recording for CodeBot Login Window",
+  "server.desktop.beforeSignInAccessibility": "Accessibility for CodeBot Login Window",
+  "server.desktop.beforeSignInAllowed": "Allowed",
+  "server.desktop.beforeSignInNotAllowed": "Not allowed",
+  "server.desktop.beforeSignInUnknown": "Not known",
+  "server.desktop.beforeSignInPermissionHelp":
+    "Turn on CodeBot Login Window in System Settings, Privacy & Security, under Screen & System Audio Recording and under Accessibility. Then check again.",
+  "server.desktop.beforeSignInAsk": "Ask macOS",
+  "server.desktop.beforeSignInCheck": "Check again",
+  "server.desktop.beforeSignInLoadFailed": "Could not read the access before sign-in.",
+  "server.desktop.beforeSignInSaveFailed": "Could not change the access before sign-in.",
   "server.settings.providersTitle": "Providers",
   "server.settings.providersDescription": "Manage the AI providers of the computer that runs this server.",
   "server.settings.providersSwitchNote": "Switch to {name} to manage its AI providers.",
@@ -839,6 +935,35 @@ export const messages = defineMessages("server", {
   "server.sharing.waitNoticeHours": "Waiting: outside the hours of this computer",
   "server.sharing.waitNoticeNever": "Waiting: the owner does not share this computer now",
   "server.sharing.waitNoticePaused": "Waiting: the owner stopped member work for one hour",
+  "server.welcome.title": "This is {server}, the server of {owner}",
+  "server.welcome.titleNoOwner": "This is {server}, the server of another person",
+  "server.welcome.role": "Your role: {role}. This is not your own CodeBot.",
+  "server.welcome.canAgents": "You can make your own agents here. They run on the computer of the owner.",
+  "server.welcome.canShared": "You can use the projects and the chats that the owner shares with you.",
+  "server.welcome.canAdmin": "You can manage the members and the settings of this server.",
+  "server.welcome.nothingShared":
+    "Nothing is shared with you yet. Ask the owner to share a project, or make your first agent below.",
+  "server.name.own": "{name} (yours)",
+  "server.name.withOwner": "{name} ({owner})",
+  "server.memberNotice.waitOwnerActive": "Your message waits: the owner is using this computer",
+  "server.memberNotice.waitOwnerActiveBody": {
+    one: "The agent starts when the owner is away from this computer for {count} minute. Work that runs now can finish. The owner can change this rule in Server settings, Sharing.",
+    other:
+      "The agent starts when the owner is away from this computer for {count} minutes. Work that runs now can finish. The owner can change this rule in Server settings, Sharing.",
+  },
+  "server.memberNotice.waitOutsideHours": "Your message waits: it is outside the hours of this computer",
+  "server.memberNotice.waitOutsideHoursBody":
+    "The agent starts in the hours that the owner set. The owner can change the hours in Server settings, Sharing.",
+  "server.memberNotice.waitNever": "Your message waits: the owner does not share this computer now",
+  "server.memberNotice.waitNeverBody":
+    "The agent starts when the owner shares this computer again. The owner can change this in Server settings, Sharing.",
+  "server.memberNotice.waitPaused": "Your message waits: the owner stopped the work of members for one hour",
+  "server.memberNotice.waitPausedBody":
+    "The agent starts after that hour. The owner can end the stop in Server settings, Sharing.",
+  "server.memberNotice.noAccountTitle": "You have no AI account on this server",
+  "server.memberNotice.noAccountBody":
+    "An agent needs an AI account to answer. Sign in with your own account, or ask the owner to let you use the accounts of the owner (Server settings, Sharing).",
+  "server.memberNotice.noAccountAction": "Sign in to an AI account",
   "server.sharing.idleMinutes": "Idle after",
   "server.sharing.idleMinutesDescription": "Time with no keyboard or mouse input before members can start work.",
   "server.sharing.minutes": { one: "{count} minute", other: "{count} minutes" },

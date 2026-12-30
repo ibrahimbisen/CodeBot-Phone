@@ -13,7 +13,8 @@ export const messages = defineMessages("error.remote", {
   "error.remote.testPermissions": "Check permissions and the GUI session on the host before starting the test.",
   "error.remote.controlSessionEnded": "Remote control session ended.",
   "error.remote.testPanelFailed": "The host could not open the test panel.",
-  "error.remote.sessionCapacity": "The host already has four active sessions.",
+  "error.remote.sessionCapacity":
+    "Four remote screens are already open on this computer. Close one of them, then try again.",
   "error.remote.linuxNeedsX11": "Remote desktop on Linux needs an X11 session. Wayland is not supported.",
   "error.remote.runtimeMissing":
     "The Sunshine and Moonlight Web runtime is missing or is not supported on this host. Install the full CodeBot release on a Mac, a Windows x64 host or a Linux x64 host, then restart CodeBot.",
@@ -24,6 +25,21 @@ export const messages = defineMessages("error.remote", {
     "The Windows session on the host is disconnected, so it has no screen to share. Sign in to Windows at the screen of the host, then try again.",
   "error.remote.windowsCaptureDenied":
     "Windows on the host does not let CodeBot record its screen. Unlock Windows at the screen of the host and close any administrator prompt, then try again. If this continues, restart the host.",
+  "error.remote.beforeSignInNotReady":
+    "Sign in to your CodeBot account and start your server, then turn this switch on again.",
+  "error.remote.lockedAccessPermissions":
+    "Turn on CodeBot in System Settings > Privacy & Security, in “Screen & System Audio Recording” and in “Accessibility”. Then turn this switch on again.",
+  "error.remote.lockedAccessOwnerOnly": "Only the owner of this server can change access to a locked computer.",
+  "error.remote.lockedAccessNoScreenRecording":
+    "Screen Recording is not allowed on that Mac. A person at that Mac must turn on CodeBot in System Settings > Privacy & Security > Screen & System Audio Recording.",
+  "error.remote.lockedAccessNoAccessibility":
+    "Accessibility is not allowed on that Mac. A person at that Mac must turn on CodeBot in System Settings > Privacy & Security > Accessibility.",
+  "error.remote.linuxDesktopMissing":
+    "Install these programs on that computer, then turn the switch on again: {programs}. On Debian: sudo apt install xvfb xfce4",
+  "error.remote.linuxNotShared":
+    "Remote desktop is off on this Linux computer. The owner of this server can turn it on in Server Settings, Remote desktop.",
+  "error.remote.linuxDesktopFailed":
+    "The service for access before sign-in was not changed. It needs a systemd user session and lingering (loginctl enable-linger).",
   "error.remote.lockedAccessUnsupported": "This computer cannot give remote desktop access while it is locked.",
   "error.remote.lockedAccessBusy": "A change to locked-screen access is already in progress.",
   "error.remote.lockedAccessChangeFailed":

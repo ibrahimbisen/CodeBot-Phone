@@ -1,6 +1,7 @@
 import type { AttachmentSummary } from "./ipc-attachments";
 import { isIdentifier } from "./ipc-bounded-values";
 import { type ConversationMessage, isConversationMessage, type MessageReaction } from "./ipc-conversation-messages";
+import type { BusyMessageMode } from "./ipc-queue";
 import { isDynamicRecord, isNumber } from "./runtime-values";
 
 export const CONVERSATION_SNAPSHOT_MESSAGE_LIMIT = 100;
@@ -11,6 +12,8 @@ export interface ConversationSnapshot {
   activeTurnId: string | null;
   revision: number;
   messages: ConversationMessage[];
+  /** Older messages of the chat did not fit into the snapshot. */
+  hasOlder?: boolean;
 }
 
 export function isConversationSnapshot(value: unknown): value is ConversationSnapshot {
@@ -23,7 +26,8 @@ export function isConversationSnapshot(value: unknown): value is ConversationSna
     Number.isInteger(value.revision) &&
     value.revision >= 0 &&
     Array.isArray(value.messages) &&
-    value.messages.every(isConversationMessage)
+    value.messages.every(isConversationMessage) &&
+    (value.hasOlder === undefined || typeof value.hasOlder === "boolean")
   );
 }
 
@@ -156,6 +160,8 @@ export interface SendMessageInput {
   taskId?: string;
   voiceRecordingDraftId?: string;
   planMode?: boolean;
+  /** The sender's own busy message choice. A remote viewer sends it, so its messages queue or steer as on its own computer. */
+  busyMessageMode?: BusyMessageMode;
 }
 
 export interface DeleteConversationMessageInput {

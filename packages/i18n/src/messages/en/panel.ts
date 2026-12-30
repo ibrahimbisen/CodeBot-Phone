@@ -47,6 +47,9 @@ export const messages = defineMessages("panel", {
   "panel.terminal.exited": "The process stopped with code {code}.",
   "panel.terminal.failed": "The terminal could not start.",
   "panel.terminal.empty": "No terminal is open.",
+  "panel.terminal.outputDropped": "Older output is not shown: the server keeps only the newest part.",
+  "panel.terminal.endedOnServer": "This terminal ended on the server. Open a new one.",
+  "panel.terminal.accessEnded": "You can no longer use terminals on this server.",
   "panel.devServers.label": "Dev servers and project scripts",
   "panel.devServers.runScript": "Run {name}",
   "panel.devServers.editScripts": "Edit the project scripts",
@@ -65,6 +68,7 @@ export const messages = defineMessages("panel", {
   "panel.devServers.savePagePath": "Save",
   "panel.devServers.serverTitle": "{command} ({status})",
   "panel.devServers.serverTitleAgent": "{command} ({status}, started by an agent)",
+  "panel.devServers.keepsAgentLoaded": "keeps its agent loaded",
   "panel.devServers.failed": "The dev server action failed.",
   "panel.devServers.status.starting": "Starting",
   "panel.devServers.status.running": "Running",
@@ -85,4 +89,9 @@ export const messages = defineMessages("panel", {
   "panel.projectScripts.saving": "Saving",
   "panel.projectScripts.failed": "The scripts could not be saved.",
   "panel.projectScripts.empty": "No scripts yet. Add Setup, Dev, Test or Build.",
+  "panel.projectScripts.setupQuestion.title": "Run the setup script of this project?",
+  "panel.projectScripts.setupQuestion.description":
+    "The file {file} in the project folder starts this command with each new chat. Run it only if you know what it does.",
+  "panel.projectScripts.setupQuestion.run": "Run",
+  "panel.projectScripts.setupQuestion.skip": "Do not run",
 });

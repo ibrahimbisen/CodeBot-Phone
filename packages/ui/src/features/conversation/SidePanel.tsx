@@ -1,5 +1,6 @@
 import type { AppTextKey } from "@codebot/i18n";
 import {
+  AppWindow,
   Archive,
   ArrowDown,
   ArrowUp,
@@ -23,6 +24,7 @@ import {
   Minimize2,
   PanelRight,
   Plus,
+  Repeat,
   Rows2,
   Settings,
   SquareArrowOutUpRight,
@@ -43,7 +45,9 @@ import { type TextValue, useText } from "@codebot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, flush, onSettled, Show, untrack } from "solid-js";
 import { createTabRow } from "../../components/createTabRow";
+import { BrowserSiteIcon } from "../browser/BrowserTabIcon";
 import { useBrowserPageCover } from "../browser/browser-page-cover";
+import { onCloseTab } from "../window/close-tab";
 import { ThreadStatusText, ThreadTabIcon, threadAttention } from "./threads/ThreadStatusMark";
 import { ThreadTabGhost } from "./threads/ThreadTabGhost";
 import { carriedThreadTab, setCarriedThreadTab, swallowNextClick } from "./threads/thread-tab-drag";
@@ -76,6 +80,7 @@ function fileValue(key: string): string {
 
 const SIDE_PANEL_PANES = {
   browser: { label: "conversation.sidePanel.pane.browser", icon: () => <ComputerIcon /> },
+  live: { label: "conversation.sidePanel.pane.livePage", icon: () => <AppWindow aria-hidden="true" /> },
   files: { label: "conversation.sidePanel.pane.files", icon: () => <Folder aria-hidden="true" /> },
   explorer: { label: "explorer.pane.title", icon: () => <ListTree aria-hidden="true" /> },
   git: { label: "explorer.pane.changesAndGit", icon: () => <GitBranch aria-hidden="true" /> },
@@ -85,6 +90,7 @@ const SIDE_PANEL_PANES = {
     label: "conversation.sidePanel.pane.question",
     icon: () => <MessageCircleQuestionMark aria-hidden="true" />,
   },
+  checker: { label: "conversation.sidePanel.pane.checker", icon: () => <Repeat aria-hidden="true" /> },
   subagent: { label: "conversation.sidePanel.pane.subagent", icon: () => <Workflow aria-hidden="true" /> },
 } as const satisfies Record<string, { label: AppTextKey; icon: () => JSX.Element }>;
 
@@ -129,8 +135,8 @@ function PaneBadge(props: { badge: SidePanelPaneBadge | undefined }) {
 
 function PageTabIcon(props: { page: SidePanelBrowserTab }): JSX.Element {
   return (
-    <Show when={props.page.loading} fallback={<Globe2 aria-hidden="true" />}>
-      <LoaderCircle class="browser-full-spin" aria-hidden="true" />
+    <Show when={!props.page.loading} fallback={<LoaderCircle class="browser-full-spin" aria-hidden="true" />}>
+      <BrowserSiteIcon icon={props.page.icon} fallback={<Globe2 aria-hidden="true" />} />
     </Show>
   );
 }
@@ -150,7 +156,13 @@ function FileTabIcon(props: { file: SidePanelFileTab }): JSX.Element {
   );
 }
 
-function paneLabel(t: TextValue["t"], pane: SidePanelPane, settingsLabel: string | undefined): string {
+function paneLabel(
+  t: TextValue["t"],
+  pane: SidePanelPane,
+  settingsLabel: string | undefined,
+  liveLabel?: string | undefined,
+): string {
+  if (pane === "live" && liveLabel !== undefined) return liveLabel;
   return pane === "settings" && settingsLabel !== undefined ? settingsLabel : t(SIDE_PANEL_PANES[pane].label);
 }
 
@@ -201,6 +213,7 @@ export interface SidePanelHeaderProps {
   badges?: Partial<Record<SidePanelPane, SidePanelPaneBadge>> | undefined;
   maximized: boolean;
   settingsLabel?: string | undefined;
+  liveLabel?: string | undefined;
   onSelect: (pane: SidePanelPane) => void;
   onClose: (pane: SidePanelPane) => void;
   onToggleMaximized: () => void;
@@ -237,6 +250,7 @@ export interface SidePanelFiles {
 export interface SidePanelBrowserTab {
   id: string;
   title: string;
+  icon?: string | undefined;
   loading: boolean;
 }
 
@@ -533,7 +547,7 @@ function SidePanelTabRow(
   const hasTabs = () => props.panes.length + threads().length + files().length > 0;
   const newBrowserTab = () =>
     props.panes.includes("browser") && props.available.includes("browser") ? props.onNewBrowserTab : undefined;
-  const labelOf = (pane: SidePanelPane) => paneLabel(t, pane, props.settingsLabel);
+  const labelOf = (pane: SidePanelPane) => paneLabel(t, pane, props.settingsLabel, props.liveLabel);
   const actionPane = () =>
     props.threads?.selectedId == null &&
     props.files?.selectedKey == null &&
@@ -606,6 +620,9 @@ function SidePanelTabRow(
     () => tabRow.measure(),
   );
   const keepFocus = (event: MouseEvent) => event.preventDefault();
+  const keepMiddleFocus = (event: MouseEvent) => {
+    if (event.button === 1) event.preventDefault();
+  };
   const closeWithPointer = (value: string, close: () => void) => {
     tabRow.freeze(value);
     close();
@@ -878,7 +895,22 @@ function SidePanelTabRow(
     };
     const unbind = tabRow.bind(element);
     element.addEventListener("pointerdown", onStart);
+    const holds = (target: Element) => {
+      const group = root?.closest(".side-split");
+      if (group) return group.contains(target);
+      if (root?.contains(target)) return true;
+      if (target.closest(".side-split")) return false;
+      const pane = target.closest(".browser-panel, .settings-panel");
+      return pane !== null && pane.closest(".conversation-panel") === root?.closest(".conversation-panel");
+    };
+    const stopClosing = onCloseTab("zone", (target) => {
+      if (!holds(target)) return false;
+      const close = element.querySelector<HTMLElement>(".side-panel-tab[data-selected] .side-panel-tab-close");
+      close?.click();
+      return close !== null;
+    });
     return () => {
+      stopClosing();
       unbind();
       element.removeEventListener("pointerdown", onStart);
       stop();
@@ -932,6 +964,7 @@ function SidePanelTabRow(
                       aria-keyshortcuts="Delete"
                       title={page().title}
                       onClick={select}
+                      onMouseDown={keepMiddleFocus}
                       onAuxClick={(event: MouseEvent) => {
                         if (event.button === 1) closeWithPointer(value(), close);
                       }}
@@ -949,6 +982,9 @@ function SidePanelTabRow(
                       onMouseDown={keepFocus}
                       title={t("conversation.sidePanel.closePane", { name: page().title })}
                       onClick={() => closeWithPointer(value(), close)}
+                      onAuxClick={(event: MouseEvent) => {
+                        if (event.button === 1) closeWithPointer(value(), close);
+                      }}
                     >
                       <span class="side-panel-tab-icon">
                         <PageTabIcon page={page()} />
@@ -984,6 +1020,7 @@ function SidePanelTabRow(
                       aria-keyshortcuts="Delete"
                       title={label()}
                       onClick={() => props.onSelect(pane)}
+                      onMouseDown={keepMiddleFocus}
                       onAuxClick={(event: MouseEvent) => {
                         if (event.button === 1) closeWithPointer(pane, close);
                       }}
@@ -1002,6 +1039,9 @@ function SidePanelTabRow(
                       onMouseDown={keepFocus}
                       title={t("conversation.sidePanel.closePane", { name: label() })}
                       onClick={() => closeWithPointer(pane, close)}
+                      onAuxClick={(event: MouseEvent) => {
+                        if (event.button === 1) closeWithPointer(pane, close);
+                      }}
                     >
                       <span class="side-panel-tab-icon">
                         <PaneIcon pane={pane} />
@@ -1036,6 +1076,7 @@ function SidePanelTabRow(
                     aria-keyshortcuts="Delete"
                     title={thread().title}
                     onClick={select}
+                    onMouseDown={keepMiddleFocus}
                     onAuxClick={(event: MouseEvent) => {
                       if (event.button === 1) closeWithPointer(value(), close);
                     }}
@@ -1054,6 +1095,9 @@ function SidePanelTabRow(
                     onMouseDown={keepFocus}
                     title={t("conversation.threads.closeTab")}
                     onClick={() => closeWithPointer(value(), close)}
+                    onAuxClick={(event: MouseEvent) => {
+                      if (event.button === 1) closeWithPointer(value(), close);
+                    }}
                   >
                     <span class="side-panel-tab-icon">
                       <ThreadTabIcon status={thread().status} unread={thread().unread} />
@@ -1087,6 +1131,7 @@ function SidePanelTabRow(
                     aria-keyshortcuts="Delete"
                     title={file().name}
                     onClick={select}
+                    onMouseDown={keepMiddleFocus}
                     onAuxClick={(event: MouseEvent) => {
                       if (event.button === 1) closeWithPointer(value(), close);
                     }}
@@ -1104,6 +1149,9 @@ function SidePanelTabRow(
                     onMouseDown={keepFocus}
                     title={t("conversation.sidePanel.closePane", { name: file().name })}
                     onClick={() => closeWithPointer(value(), close)}
+                    onAuxClick={(event: MouseEvent) => {
+                      if (event.button === 1) closeWithPointer(value(), close);
+                    }}
                   >
                     <span class="side-panel-tab-icon">
                       <FileTabIcon file={file()} />

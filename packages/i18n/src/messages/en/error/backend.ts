@@ -13,10 +13,19 @@ export const messages = defineMessages("error.backend", {
     "The host cannot take the test event now. Make sure it is signed in, then try again.",
   "error.backend.webhookTestFailed": "The test event did not reach the routine. Try again.",
   "error.backend.browserViewRemoteOnly": "A live browser view is only for a remote host.",
-  "error.backend.browserViewUnsupported": "This remote host does not support a live browser view.",
+  "error.backend.browserViewUnsupported":
+    "CodeBot on the other computer is too old to show its browser here. Update CodeBot on that computer.",
   "error.backend.browserViewLimit": "Too many browser views are open on this host.",
   "error.backend.browserViewEnded": "The live view of this page ended.",
   "error.backend.browserViewFailed": "The live view of this page failed.",
+  "error.backend.browserDropFailed": "Reload the page, then drop the files again.",
+  "error.backend.browserDropOtherComputer":
+    "The page is on another computer. Attach the files to a message and ask the agent to put them on the page.",
+  "error.backend.browserFolderOtherComputer":
+    "A folder cannot go to a page on another computer. Attach its files to a message and ask the agent to put them on the page.",
+  "error.backend.browserFilesTooLarge": "These files are larger than 1 GB together. Send them in smaller groups.",
+  "error.backend.browserViewHidden":
+    "This page can show a password or a card number that CodeBot entered. The live view comes back when the page changes.",
   "error.backend.windowTemporarilyUnavailable": "The CodeBot window is temporarily unavailable.",
   "error.backend.windowUnavailable": "The CodeBot window is unavailable.",
   "error.backend.sunshineApiHttp": "Sunshine API failed with HTTP {status}.",
@@ -33,7 +42,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.moonlightRejectedPairing": "Moonlight rejected Sunshine pairing.",
   "error.backend.moonlightNoPin": "Moonlight did not return a pairing PIN.",
   "error.backend.moonlightPairingIncomplete": "Moonlight pairing did not complete.",
-  "error.backend.moonlightWebNotEmbedded": "Moonlight Web is not an CodeBot embedded build.",
+  "error.backend.moonlightWebNotEmbedded": "Moonlight Web is not a CodeBot embedded build.",
   "error.backend.moonlightEmptyResponse": "Moonlight returned an empty response.",
   "error.backend.remoteDesktopTimeout": "Remote desktop request timed out.",
   "error.backend.moonlightApiHttp": "Moonlight API failed with HTTP {status}.",
@@ -193,6 +202,8 @@ export const messages = defineMessages("error.backend", {
     "Mailbox state is corrupt or from a newer CodeBot version; refusing to overwrite it.",
   "error.backend.recipientDeleting": "The recipient is being deleted. Retry after deletion finishes.",
   "error.backend.recipientHidden": "This agent is hidden. Restore it to send messages.",
+  "error.backend.peerNeedsNewerVersion": "{server} needs a newer version of CodeBot",
+  "error.backend.peerUnavailable": "This server cannot reach your other servers. Sign in and publish this server.",
   "error.backend.agentIdUnknown": "No agent has the id {id}. Get the ids from codebot.list_agents, then try again.",
   "error.backend.agentIdNear":
     "No agent has the id {id}. Agent {name} has the id {nearId}, which is almost the same. If you mean that agent, try again with its id.",
@@ -261,6 +272,11 @@ export const messages = defineMessages("error.backend", {
     "Only a run of one of your routines wakes a wait, and you have no routine. Create one with codebot.create_routine, then open the wait.",
   "error.backend.markUnreadRemoteUnsupported":
     "Marking a message unread is only available for agents on this computer.",
+  "error.backend.chatRewindNotFound": "You cannot go back to this message.",
+  "error.backend.chatRewindForbidden":
+    "Later messages are from other people. You can go back only past your own messages.",
+  "error.backend.chatRewindBusy": "The agent is still busy with this chat. Try again in a moment.",
+  "error.backend.chatRewindUndoEnded": "You cannot undo this any more, because the chat has a new message.",
   "error.backend.messageDeleteUnsupported": "Deleting messages is not supported by this server.",
   "error.backend.messageDeleteNotFound": "This message is not in the chat.",
   "error.backend.messageDeleteBusy": "This message is part of a running turn. Delete it when the turn ends.",

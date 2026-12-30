@@ -1,4 +1,4 @@
-import { type AvatarColor, isAvatarColor } from "./ipc-agent-identity";
+import { type AvatarColor, type AvatarHue, isAvatarColor } from "./ipc-agent-identity";
 import type { AvatarImageInput } from "./ipc-agents";
 import type { IceServer } from "./signal-protocol/messages";
 import type { ClientBrowserCommandEvent } from "./team-protocol/client-browser-v1";
@@ -76,7 +76,34 @@ export interface SetServerNotificationLevelInput {
   level: ServerNotificationLevel;
 }
 
+export interface ServerAttentionChat {
+  kind: "agent" | "channel";
+  id: string;
+  name: string;
+  waiting: boolean;
+  avatarSeed?: string;
+  avatarHue?: AvatarHue | null;
+  avatarColor?: AvatarColor | null;
+  avatarUrl?: string | null;
+}
+
+export interface ServerAttention {
+  chats: ServerAttentionChat[];
+  working: boolean;
+}
+
+/** What the app found when it read its server list at the start. */
+export interface ServerListProblem {
+  kind: (typeof SERVER_LIST_PROBLEMS)[number];
+  /** The damaged file under its new name, or the list that the app cannot read. */
+  file: string | null;
+}
+
+/** The list was damaged and its good copy is in use, or there was no copy; a newer app wrote it; the read failed. */
+export const SERVER_LIST_PROBLEMS = ["restored", "lost", "newer", "unreadable"] as const;
+
 export interface ServerSummary {
+  attention?: ServerAttention;
   notificationsMuted: boolean;
   notificationsMutedUntil: number | null;
   notificationLevel: ServerNotificationLevel;
@@ -93,10 +120,10 @@ export interface ServerSummary {
   active: boolean;
   memberLimit?: number;
   keyChangedAt?: number;
-  thisComputer?: true;
+  thisComputer?: true | undefined;
   hidden?: boolean;
   usageHandoff?: boolean;
-  compatibility?: ServerCompatibility | null;
+  compatibility?: ServerCompatibility | null | undefined;
   issue?: ServerConnectionIssue | null;
   connectionSequence?: number;
   capabilitiesPending?: true;
@@ -438,6 +465,11 @@ export interface UpdateTeamMemberInput {
   disabled?: boolean;
 }
 
+export interface RemoveTeamMemberInput {
+  memberId: string;
+  keepChats: boolean;
+}
+
 export interface RemoteDesktopDisplay {
   id: string;
   label: string;
@@ -466,6 +498,7 @@ export type RemoteDesktopTransport = "unknown" | "p2p" | "relay";
 export const REMOTE_DESKTOP_ERROR_CODES = [
   "host_unavailable",
   "control_declined",
+  "control_not_allowed",
   "host_permissions_required",
   "session_capacity_reached",
   "session_expired",
@@ -492,10 +525,44 @@ export type LockedScreenAccessState = (typeof LOCKED_SCREEN_ACCESS_STATES)[numbe
 export interface LockedScreenAccessStatus {
   state: LockedScreenAccessState;
   platform: "darwin" | "win32" | "linux";
+  /** Access before sign-in. Absent: this computer does not have it. */
+  beforeSignIn?: {
+    state: LockedScreenAccessState;
+    /** CodeBot starts when the owner signs in, so it can take over from the part that works before sign-in. */
+    openAtLogin: boolean;
+  };
+}
+
+/** "Allow access when this computer is locked" of a joined Mac, as its owner reads it from another computer. */
+export interface RemoteLockedAccess {
+  state: LockedScreenAccessState;
+  platform: string;
+  screenRecording: boolean;
+  accessibility: boolean;
+}
+
+export interface SetRemoteLockedAccessInput {
+  serverId: string;
+  enabled: boolean;
 }
 
 export interface SetLockedScreenAccessInput {
   enabled: boolean;
+  /** Present: this change is for access before sign-in, and `enabled` stays `true`. */
+  beforeSignIn?: boolean;
+}
+
+export interface LoginWindowAccessStatus {
+  state: LockedScreenAccessState;
+  screenRecording: boolean | null;
+  accessibility: boolean | null;
+  fileVault: boolean;
+}
+
+export const LOGIN_WINDOW_ACCESS_ACTIONS = ["on", "off", "permissions"] as const;
+
+export interface SetLoginWindowAccessInput {
+  action: (typeof LOGIN_WINDOW_ACCESS_ACTIONS)[number];
 }
 
 export function isLockedScreenAccessState(value: unknown): value is LockedScreenAccessState {

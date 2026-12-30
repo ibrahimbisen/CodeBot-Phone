@@ -16,6 +16,7 @@ import type {
 import type { AppTextKey, AppTranslate } from "@codebot/i18n";
 import {
   Button,
+  escapeBelongsToLayer,
   Field,
   Input,
   Select,
@@ -26,6 +27,7 @@ import {
   Textarea,
 } from "@codebot/ui";
 import type { ExpressionId } from "@norbert_bodziony/bloub";
+import type { JSX } from "@solidjs/web";
 import { createSignal, For, onSettled, Show } from "solid-js";
 import {
   AVATAR_COLOR_CHOICES,
@@ -72,6 +74,7 @@ export interface FirstAgentProjectChoice {
 
 export interface FirstAgentSetupProps {
   value: FirstAgentDraft;
+  intro?: JSX.Element;
   projects?: readonly FirstAgentProjectChoice[] | undefined;
   projectId?: string | null | undefined;
   onProjectChange?: ((projectId: string | null) => void) | undefined;
@@ -269,7 +272,7 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
     updateSuggestionFades();
     const observer = new ResizeObserver(updateSuggestionFades);
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented || escapeBelongsToLayer(event)) return;
       if (props.mode !== "additional" || props.submitting || !props.onCancel) return;
       event.preventDefault();
       props.onCancel();
@@ -440,6 +443,8 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
             {props.mode === "additional" ? t("agent.setup.titleAdditional") : t("agent.setup.titleFirst")}
           </h2>
 
+          {props.intro}
+
           <div
             class="first-agent-live-avatar"
             data-avatar-seed={props.value.avatarSeed}
@@ -563,7 +568,7 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
                       options={[NO_PROJECT, ...choices().map((project) => project.id)]}
                       value={props.projectId ?? NO_PROJECT}
                       disallowEmptySelection={true}
-                      disabled={props.submitting}
+                      disabled={props.submitting === true}
                       placement="bottom-start"
                       onChange={(next) => {
                         if (next !== null) props.onProjectChange?.(next === NO_PROJECT ? null : next);

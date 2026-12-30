@@ -51,6 +51,12 @@ import type {
 } from "./ipc-agent-admin";
 import type { AgentAnalytics, AgentAnalyticsInput } from "./ipc-agent-analytics";
 import type {
+  AgentCheckerList,
+  AgentCheckerListInput,
+  ControlAgentCheckerInput,
+  StartAgentCheckerInput,
+} from "./ipc-agent-checkers";
+import type {
   AgentDockAction,
   AgentDockDisplayInfo,
   AgentDockDragPhase,
@@ -133,6 +139,7 @@ import type {
   SetProviderApiKeyInput,
   SubmitProviderAccountCodeLoginInput,
   SubmitProviderCodeLoginInput,
+  UseProviderAccountInput,
 } from "./ipc-agent-status";
 import type {
   AgentTask,
@@ -318,6 +325,13 @@ import type {
   SetChannelPeopleInput,
   TeamPerson,
 } from "./ipc-chat-channels";
+import type {
+  ChatRewindState,
+  ChatRewindUndo,
+  ReadChatRewindInput,
+  RewindChatInput,
+  UndoChatRewindInput,
+} from "./ipc-chat-rewind";
 import type { ClaudeChromeSetting } from "./ipc-claude-chrome";
 import type { ClaudeCompactWindowSetting } from "./ipc-claude-compact-window";
 import type {
@@ -514,7 +528,9 @@ import type {
   LivePagePreview,
   LivePagePreviewInput,
   LivePageState,
+  LivePageSurfaceInput,
   LivePagesList,
+  LivePageWindowInput,
 } from "./ipc-live-pages";
 import type {
   LocalModelServerCandidate,
@@ -624,12 +640,14 @@ import type {
   OpenCodeServerUpdate,
 } from "./ipc-opencode-server";
 import type { PasswordManagerConnectInput, PasswordManagerId, PasswordManagerStatus } from "./ipc-password-managers";
+import type { PeerAgent, PeerMessagesSettings } from "./ipc-peer-messages";
 import type { ProjectScaffoldSetting } from "./ipc-project-scaffold";
 import type {
   ChooseProjectFolderInput,
   CreateProjectAgentInput,
   CreateProjectInput,
   ListProjectChatsInput,
+  ListProjectShareChatsInput,
   ProjectActivity,
   ProjectActivityChangedEvent,
   ProjectAgentRef,
@@ -642,6 +660,9 @@ import type {
   ProjectFolderChange,
   ProjectFolderChoice,
   ProjectFolderInput,
+  ProjectShareChatsPage,
+  ProjectSharing,
+  ProjectSharingChangedEvent,
   ProjectSummary,
   ProjectsChangedEvent,
   SearchProjectChatsInput,
@@ -650,6 +671,7 @@ import type {
   SetProjectChatPinnedInput,
   SetProjectChatRuntimeInput,
   SetProjectProviderUseInput,
+  SetProjectSharingInput,
   StartProjectChatInput,
   UpdateProjectAgentInput,
   UpdateProjectInput,
@@ -690,6 +712,20 @@ import type {
   RemoteNetworkRouteState,
   RemoteSessionReusePreference,
 } from "./ipc-remote-sessions";
+import type {
+  OpenRemoteDevServerInput,
+  OpenRemoteTerminalInput,
+  ReadRemoteTerminalInput,
+  RemoteDevServerPage,
+  RemoteTerminal,
+  RemoteTerminalInputWritten,
+  RemoteTerminalList,
+  RemoteTerminalOutput,
+  RemoteTerminalRef,
+  RemoteToolsPolicy,
+  ResizeRemoteTerminalInput,
+  WriteRemoteTerminalInput,
+} from "./ipc-remote-tools";
 import type { ReplyRuleSettings, TurnStepDetails, TurnStepDetailsInput } from "./ipc-replies";
 import type {
   ResendRoutineResultInput,
@@ -770,6 +806,7 @@ import type {
   JoinServerInput,
   LockedScreenAccessStatus,
   LoginServerInput,
+  LoginWindowAccessStatus,
   MarkDirectReadInput,
   ReadDirectConversationPageInput,
   RemoteControlPolicy,
@@ -777,13 +814,18 @@ import type {
   RemoteDesktopConnectResult,
   RemoteDesktopSelectDisplayInput,
   RemoteDesktopSession,
+  RemoteLockedAccess,
+  RemoveTeamMemberInput,
   ReorderServersInput,
   ScopedDirectMessageEvent,
   ScopedDirectTypingEvent,
   ScopedTeamPresenceSnapshot,
   SendDirectMessageInput,
+  ServerListProblem,
   ServerSummary,
   SetLockedScreenAccessInput,
+  SetLoginWindowAccessInput,
+  SetRemoteLockedAccessInput,
   SetServerHiddenInput,
   SetServerMutedInput,
   SetServerNotificationLevelInput,
@@ -799,6 +841,7 @@ import type {
 import type {
   OpenTerminalInput,
   ResizeTerminalInput,
+  ShownTerminalInput,
   TerminalData,
   TerminalExit,
   TerminalSession,
@@ -1056,6 +1099,7 @@ export const IPC_ENDPOINTS = {
     renameProviderAccount: request<RenameProviderAccountInput, AgentStatus>()("app:rename-provider-account"),
     removeProviderAccount: request<RemoveProviderAccountInput, AgentStatus>()("app:remove-provider-account"),
     setProviderAccountPool: request<SetProviderAccountPoolInput, AgentStatus>()("app:set-provider-account-pool"),
+    useProviderAccount: request<UseProviderAccountInput, AgentStatus>()("app:use-provider-account"),
     setLiveVoiceAccount: request<SetLiveVoiceAccountInput, AgentStatus>()("app:set-live-voice-account"),
     signOutProvider: request<AgentProviderId, AgentStatus>()("app:sign-out-provider"),
     providerUsageResets: request<AgentProviderId, ProviderUsageResets[]>()("app:provider-usage-resets"),
@@ -1294,6 +1338,7 @@ export const IPC_ENDPOINTS = {
     renameAccount: scopedRequest<RenameProviderAccountInput, void, "required">()("provider-admin:rename-account"),
     removeAccount: scopedRequest<RemoveProviderAccountInput, void, "required">()("provider-admin:remove-account"),
     setAccountPool: scopedRequest<SetProviderAccountPoolInput, void, "required">()("provider-admin:set-account-pool"),
+    useAccount: scopedRequest<UseProviderAccountInput, void, "required">()("provider-admin:use-account"),
     setLiveVoiceAccount: scopedRequest<SetLiveVoiceAccountInput, void, "required">()(
       "provider-admin:set-live-voice-account",
     ),
@@ -1565,11 +1610,12 @@ export const IPC_ENDPOINTS = {
     list: request<undefined, LivePagesList>()("live-pages:list"),
     preview: request<LivePagePreviewInput, LivePagePreview>()("live-pages:preview"),
     open: request<LivePageOpenInput, LivePageState>()("live-pages:open"),
-    close: request<undefined, void>()("live-pages:close"),
-    reload: request<undefined, void>()("live-pages:reload"),
+    close: request<LivePageSurfaceInput | undefined, void>()("live-pages:close"),
+    reload: request<LivePageSurfaceInput | undefined, void>()("live-pages:reload"),
     place: request<LivePagePlacement, void>()("live-pages:place"),
     folders: request<undefined, LivePageFoldersFile>()("live-pages:folders"),
     saveFolders: request<LivePageFoldersSave, LivePageFoldersFile>()("live-pages:save-folders"),
+    openWindow: request<LivePageWindowInput, void>()("live-pages:open-window"),
     changed: event<LivePageState>()("live-pages:changed"),
   },
   livePageShares: {
@@ -1755,6 +1801,9 @@ export const IPC_ENDPOINTS = {
   agent: {
     getStatus: scopedQuery<AgentStatus>()("agent:get-status"),
     getRuntimeSnapshot: scopedQuery<AgentRuntimeSnapshot | null>()("agent:get-runtime-snapshot"),
+    getPeerMessages: scopedQuery<PeerMessagesSettings, "required">()("agent:get-peer-messages"),
+    setPeerMessages: scopedRequest<{ enabled: boolean }, PeerMessagesSettings, "required">()("agent:set-peer-messages"),
+    listPeerAgents: scopedQuery<{ agents: PeerAgent[] }, "required">()("agent:list-peer-agents"),
     getAnalytics: scopedRequest<AgentAnalyticsInput, AgentAnalytics | null, "required">()("agent:get-analytics"),
     getHostAnalytics: scopedRequest<HostAnalyticsInput, HostAnalytics | null, "required">()("host:get-analytics"),
     getUsage: scopedRequest<string | undefined, AccountUsage>()("agent:get-usage"),
@@ -1842,6 +1891,9 @@ export const IPC_ENDPOINTS = {
     deleteConversationMessage: scopedRequest<DeleteConversationMessageInput, void>()(
       "agent:delete-conversation-message",
     ),
+    readChatRewind: scopedRequest<ReadChatRewindInput, ChatRewindState>()("agent:read-chat-rewind"),
+    rewindChat: scopedRequest<RewindChatInput, ChatRewindUndo>()("agent:rewind-chat"),
+    undoChatRewind: scopedRequest<UndoChatRewindInput, void>()("agent:undo-chat-rewind"),
     withdrawFeedback: scopedRequest<WithdrawFeedbackInput, WithdrawFeedbackResult>()("agent:withdraw-feedback"),
     listQueue: scopedRequest<string, QueueSnapshot>()("agent:list-queue"),
     listActiveQueues: scopedRequest<string[], AgentActiveQueues | null>()("agent:list-active-queues"),
@@ -1869,6 +1921,9 @@ export const IPC_ENDPOINTS = {
     acknowledgeFailedTurn: scopedRequest<AcknowledgeFailedTurnInput, void>()("agent:acknowledge-failed-turn"),
     cancelQueuedMessage: scopedRequest<CancelQueuedMessageInput, void>()("agent:cancel-queued-message"),
     steerQueuedMessage: scopedRequest<SteerQueuedMessageInput, void>()("agent:steer-queued-message"),
+    listCheckers: scopedRequest<AgentCheckerListInput, AgentCheckerList>()("agent:checker:list"),
+    startChecker: scopedRequest<StartAgentCheckerInput, AgentCheckerList>()("agent:checker:start"),
+    controlChecker: scopedRequest<ControlAgentCheckerInput, AgentCheckerList>()("agent:checker:control"),
     getGoal: scopedRequest<AgentGoalInput, AgentGoal | null>()("agent:goal:get"),
     setGoal: scopedRequest<SetAgentGoalInput, AgentGoal | null>()("agent:goal:set"),
     updateGoal: scopedRequest<UpdateAgentGoalInput, AgentGoal | null>()("agent:goal:update"),
@@ -2020,9 +2075,14 @@ export const IPC_ENDPOINTS = {
     setChatPinned: scopedRequest<SetProjectChatPinnedInput, ProjectChat>()("projects:set-chat-pinned"),
     setChatRuntime: scopedRequest<SetProjectChatRuntimeInput, ProjectChat>()("projects:set-chat-runtime"),
     listActivity: scopedQuery<ProjectActivity[]>()("projects:list-activity"),
+    getSharing: scopedRequest<string, ProjectSharing>()("projects:get-sharing"),
+    setSharing: scopedRequest<SetProjectSharingInput, ProjectSharing>()("projects:set-sharing"),
+    listShareChats: scopedRequest<ListProjectShareChatsInput, ProjectShareChatsPage>()("projects:list-share-chats"),
+    leave: scopedRequest<string, void>()("projects:leave"),
     changed: event<ProjectsChangedEvent>()("projects:changed"),
     chatsChanged: event<ProjectChatsChangedEvent>()("projects:chats-changed"),
     activityChanged: event<ProjectActivityChangedEvent>()("projects:activity-changed"),
+    sharingChanged: event<ProjectSharingChangedEvent>()("projects:sharing-changed"),
   },
   routineResults: {
     options: scopedQuery<RoutineResultConnectionOption[], "required">()("routine-results:options"),
@@ -2126,6 +2186,7 @@ export const IPC_ENDPOINTS = {
   },
   servers: {
     list: request<undefined, ServerSummary[]>()("servers:list"),
+    listProblem: request<undefined, ServerListProblem | null>()("servers:list-problem"),
     select: request<string, ServerSummary[]>()("servers:select"),
     reorder: request<ReorderServersInput, ServerSummary[]>()("servers:reorder"),
     setMuted: request<SetServerMutedInput, ServerSummary[]>()("servers:set-muted"),
@@ -2336,7 +2397,7 @@ export const IPC_ENDPOINTS = {
     listInvites: request<undefined, TeamInviteSummary[]>()("host:list-invites"),
     revokeInvite: request<string, void>()("host:revoke-invite"),
     updateMember: request<UpdateTeamMemberInput, TeamMemberSummary>()("host:update-member"),
-    removeMember: request<string, void>()("host:remove-member"),
+    removeMember: request<string | RemoveTeamMemberInput, void>()("host:remove-member"),
     listSessions: request<undefined, TeamSessionSummary[]>()("host:list-sessions"),
     revokeSession: request<string, void>()("host:revoke-session"),
     getRemoteControlPolicy: request<undefined, RemoteControlPolicy>()("host:get-remote-control-policy"),
@@ -2346,6 +2407,8 @@ export const IPC_ENDPOINTS = {
     setLockedScreenAccess: request<SetLockedScreenAccessInput, LockedScreenAccessStatus>()(
       "host:set-locked-screen-access",
     ),
+    getLoginWindowAccess: request<undefined, LoginWindowAccessStatus>()("host:get-login-window-access"),
+    setLoginWindowAccess: request<SetLoginWindowAccessInput, LoginWindowAccessStatus>()("host:set-login-window-access"),
     event: event<HostStatus>()("host:event"),
   },
   events: {
@@ -2372,6 +2435,8 @@ export const IPC_ENDPOINTS = {
     connect: request<RemoteDesktopConnectInput, RemoteDesktopConnectResult>()("remote-desktop:connect"),
     selectDisplay: request<RemoteDesktopSelectDisplayInput, void>()("remote-desktop:select-display"),
     disconnect: request<string, void>()("remote-desktop:disconnect"),
+    getLockedAccess: request<string, RemoteLockedAccess>()("remote-desktop:get-locked-access"),
+    setLockedAccess: request<SetRemoteLockedAccessInput, RemoteLockedAccess>()("remote-desktop:set-locked-access"),
     event: event<RemoteDesktopSession[]>()("remote-desktop:event"),
   },
   explorer: {
@@ -2428,6 +2493,7 @@ export const IPC_ENDPOINTS = {
   terminal: {
     open: request<OpenTerminalInput, TerminalSession>()("terminal:open"),
     write: request<WriteTerminalInput, void>()("terminal:write"),
+    shown: request<ShownTerminalInput, void>()("terminal:shown"),
     resize: request<ResizeTerminalInput, void>()("terminal:resize"),
     kill: request<TerminalSessionRef, void>()("terminal:kill"),
     reset: request<undefined, void>()("terminal:reset"),
@@ -2449,6 +2515,32 @@ export const IPC_ENDPOINTS = {
   projectScripts: {
     get: request<ProjectScriptsFolder, ProjectScripts>()("project-scripts:get"),
     save: request<SaveProjectScriptsInput, ProjectScripts>()("project-scripts:save"),
+  },
+  remoteTools: {
+    getPolicy: request<undefined, RemoteToolsPolicy>()("remote-tools:get-policy"),
+    setPolicy: request<RemoteToolsPolicy, RemoteToolsPolicy>()("remote-tools:set-policy"),
+    openTerminal: scopedRequest<OpenRemoteTerminalInput, RemoteTerminal, "required">()("remote-tools:open-terminal"),
+    listTerminals: scopedQuery<RemoteTerminalList, "required">()("remote-tools:list-terminals"),
+    readTerminal: scopedRequest<ReadRemoteTerminalInput, RemoteTerminalOutput, "required">()(
+      "remote-tools:read-terminal",
+    ),
+    writeTerminal: scopedRequest<WriteRemoteTerminalInput, RemoteTerminalInputWritten, "required">()(
+      "remote-tools:write-terminal",
+    ),
+    resizeTerminal: scopedRequest<ResizeRemoteTerminalInput, void, "required">()("remote-tools:resize-terminal"),
+    closeTerminal: scopedRequest<RemoteTerminalRef, void, "required">()("remote-tools:close-terminal"),
+    listDevServers: scopedQuery<DevServersChanged, "required">()("remote-tools:list-dev-servers"),
+    startDevServer: scopedRequest<StartDevServerInput, DevServer, "required">()("remote-tools:start-dev-server"),
+    stopDevServer: scopedRequest<DevServerRef, DevServer, "required">()("remote-tools:stop-dev-server"),
+    restartDevServer: scopedRequest<DevServerRef, DevServer, "required">()("remote-tools:restart-dev-server"),
+    removeDevServer: scopedRequest<DevServerRef, void, "required">()("remote-tools:remove-dev-server"),
+    devServerLogs: scopedRequest<DevServerRef, DevServerLogs, "required">()("remote-tools:dev-server-logs"),
+    setDevServerPath: scopedRequest<SetDevServerPathInput, DevServer, "required">()("remote-tools:set-dev-server-path"),
+    openDevServer: scopedRequest<OpenRemoteDevServerInput, RemoteDevServerPage, "required">()(
+      "remote-tools:open-dev-server",
+    ),
+    getScripts: scopedRequest<ProjectScriptsFolder, ProjectScripts, "required">()("remote-tools:get-scripts"),
+    saveScripts: scopedRequest<SaveProjectScriptsInput, ProjectScripts, "required">()("remote-tools:save-scripts"),
   },
   claudeSettings: {
     get: request<ClaudeSettingsProject, ClaudeSettingsOverview>()("claude-settings:get"),
@@ -2567,6 +2659,7 @@ export const IPC_GROUP_PATHS = {
   terminal: "terminal",
   devServers: "devServers",
   projectScripts: "projectScripts",
+  remoteTools: "remoteTools",
   claudeSettings: "claudeSettings",
   hostBorrow: "hostBorrow",
   memoryUsage: "memoryUsage",
