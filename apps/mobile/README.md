@@ -203,9 +203,17 @@ after reconnecting. Countdown ticks are local UI
 updates, not requests. Backgrounding suspends retries. Returning reuses the existing peer and reloads
 workspace data silently. A healthy connection stays online and usable during this check; returning
 does not show `Reconnecting` or disable sending. These reads use the existing WebRTC connection,
-without creating an account session or ticket. The required compatibility read has a three-second deadline; a silent peer is closed
-and its first replacement starts immediately. RTC disconnections keep their five-second recovery grace
-period. A previous failed connection attempt keeps its retry deadline across app switches. A successful
+without creating an account session or ticket. The required compatibility read checks the path: data that still comes in
+counts as alive. A path without data for 4 to 10 seconds (slower paths get more time) gets a repair on the same
+connection. A new connection starts only after 20 seconds without data, or after 60 seconds without an answer.
+When the path is lost, the phone repairs it for about 60 seconds: it asks after 2 seconds, 8 seconds later, and then every
+10 seconds. The first 5 seconds of a repair are not shown, and new requests wait for that time.
+A server that is off shows `Reconnecting` for 60 seconds, then `Offline`. The attempts go on.
+After one stable minute the repair count of a connection starts at zero again.
+After a return from the background the repair comes first, the loaded content stays, and the reads that the background
+stopped run again. After more than about 12 minutes away the server has removed the old link, so the phone makes a new
+connection on the same session. A message goes out again only when the server can find a copy of it.
+A previous failed connection attempt keeps its retry deadline across app switches. A successful
 connection resets the counter. Dead
 WebRTC peers are discarded and authenticated again. Recovery reloads cached conversations as well
 as agents and unread counts, including after an event-buffer reset. An interruption of Signal alone
