@@ -6,6 +6,7 @@ import { sourceText } from "@codebot/i18n/source";
 import {
   createRemoteTeamPeer,
   decodeRemoteTeamCommand,
+  PATIENT_REPAIR_GRACE_MS,
   type RemoteTeamCommandResult,
   type RemoteTeamEvent,
   type RemoteTeamPeerActions,
@@ -127,7 +128,11 @@ export default function RemoteTeamBridge({
       await callbacks.onConnectionUpdate(update);
     },
   };
-  if (!runtime.current) runtime.current = createRemoteTeamPeer(actions, { clientProtocol: TEAM_WEB_CLIENT_PROTOCOL });
+  if (!runtime.current)
+    runtime.current = createRemoteTeamPeer(actions, {
+      clientProtocol: TEAM_WEB_CLIENT_PROTOCOL,
+      repairGraceMs: PATIENT_REPAIR_GRACE_MS,
+    });
   const peer = runtime.current;
   if (!browserView.current)
     browserView.current = createBrowserViewBridge(

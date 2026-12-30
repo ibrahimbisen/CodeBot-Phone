@@ -19,12 +19,60 @@ interface ConnectionWait {
 
 export class ConnectionUnavailableError extends Error {}
 
+export type LinkState = "online" | "reconnecting" | "offline";
+
+const READ_REPEATS = 3;
+const STATE_DELAY_MS = 500;
+
 export class ConnectionWaits {
   readonly #resuming = new Set<string>();
   readonly #waits = new Map<string, Set<ConnectionWait>>();
+  readonly #repairing = new Set<string>();
+  readonly #links = new Map<string, LinkState>();
+  readonly #changes = new Set<() => void>();
+  #active = true;
+
+  setActive(active: boolean): void {
+    this.#active = active;
+    this.#changed();
+  }
+
+  setLink(serverId: string, state: LinkState): void {
+    this.#links.set(serverId, state);
+    this.#changed();
+  }
+
+  async readAgainAfterBreak<T>(serverId: string, read: () => Promise<T>): Promise<T> {
+    for (let repeats = 0; ; repeats += 1) {
+      try {
+        await this.whenConnected(serverId);
+        return await read();
+      } catch (error) {
+        if (repeats >= READ_REPEATS || !(error instanceof Error) || !isConnectionStop(error)) throw error;
+        await new Promise((resolve) => setTimeout(resolve, STATE_DELAY_MS));
+        if (!(await this.#linkReturns(serverId))) throw error;
+      }
+    }
+  }
+
+  async #linkReturns(serverId: string): Promise<boolean> {
+    while (!this.#active || this.#links.get(serverId) === "reconnecting")
+      await new Promise<void>((resolve) => {
+        const changed = () => {
+          this.#changes.delete(changed);
+          resolve();
+        };
+        this.#changes.add(changed);
+      });
+    return this.#links.get(serverId) === "online";
+  }
+
+  #changed(): void {
+    for (const changed of [...this.#changes]) changed();
+  }
 
   whenConnected = (serverId: string): Promise<void> =>
-    this.#resuming.has(serverId)
+    this.#resuming.has(serverId) || this.#repairing.has(serverId)
       ? new Promise<void>((resolve, reject) => {
           const waits = this.#waits.get(serverId) ?? new Set();
           waits.add({ resolve, reject });
@@ -37,7 +85,17 @@ export class ConnectionWaits {
     else this.#resuming.delete(serverId);
   }
 
+  setRepairing = (serverId: string, repairing: boolean): void => {
+    if (repairing) {
+      this.#repairing.add(serverId);
+      return;
+    }
+    this.#repairing.delete(serverId);
+    if (this.#links.get(serverId) === "online") this.settle(serverId, null);
+  };
+
   settle = (serverId: string, error: Error | null): void => {
+    if (error === null && this.#repairing.has(serverId)) return;
     const waits = this.#waits.get(serverId);
     if (!waits) return;
     this.#waits.delete(serverId);
@@ -49,6 +107,9 @@ export class ConnectionWaits {
 
   drop(serverId: string, error: Error): void {
     this.#resuming.delete(serverId);
+    this.#repairing.delete(serverId);
+    this.#links.delete(serverId);
+    this.#changed();
     this.settle(serverId, error);
   }
 

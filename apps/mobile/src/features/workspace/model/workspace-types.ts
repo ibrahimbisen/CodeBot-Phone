@@ -286,6 +286,7 @@ export interface MobileServer {
   connectionFailure?: RemoteConnectionFailure | null;
   recoveryStatus?: RemoteRecoveryStatus;
   resuming?: boolean;
+  reconnecting?: boolean;
   /** The computer is not on the Signal server (asleep or off). The phone keeps trying. */
   hostOffline?: boolean;
   address: string | null;

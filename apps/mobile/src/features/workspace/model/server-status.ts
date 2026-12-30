@@ -31,10 +31,11 @@ export function chatServer(
 }
 
 export function serverStatusLabel(
-  server: Pick<MobileServer, "state" | "initialConnectionPending" | "resuming">,
+  server: Pick<MobileServer, "state" | "initialConnectionPending" | "resuming" | "reconnecting">,
   t: MobileTranslate,
 ): string {
   if (showsOnline(server)) return t(LABELS.online);
+  if (server.reconnecting && !server.initialConnectionPending) return t("mobile.workspace.status.reconnecting");
   if (server.state === "connecting" && !server.initialConnectionPending) return t(LABELS.offline);
   return t(LABELS[server.state]);
 }
@@ -45,6 +46,7 @@ export function applyServerRecovery(
   failure: string | null,
   details: RemoteConnectionFailure | null = null,
   resuming = false,
+  reconnecting = false,
 ): MobileServer {
   const state: MobileServerState =
     status.phase === "online"
@@ -62,6 +64,7 @@ export function applyServerRecovery(
     recoveryStatus: status,
     hostOffline: status.phase === "online" ? false : server.hostOffline,
     resuming: resuming && state !== "online",
+    reconnecting: reconnecting && (state === "connecting" || state === "offline"),
     initialConnectionPending: server.initialConnectionPending && state === "connecting",
   };
 }
@@ -74,6 +77,7 @@ export function sameServerRecovery(server: MobileServer, next: MobileServer): bo
     previous?.attempt === status?.attempt &&
     server.state === next.state &&
     server.resuming === next.resuming &&
+    server.reconnecting === next.reconnecting &&
     server.hostOffline === next.hostOffline &&
     server.initialConnectionPending === next.initialConnectionPending &&
     server.connectionFailure?.message === next.connectionFailure?.message &&
@@ -114,6 +118,7 @@ export function serverFromHost(
     connectionFailure: previous?.connectionFailure,
     recoveryStatus: previous?.recoveryStatus,
     resuming: previous?.resuming,
+    reconnecting: previous?.reconnecting,
     address: null,
     accent: serverAccent(host.hostId),
     publicKey: host.devicePublicKey,

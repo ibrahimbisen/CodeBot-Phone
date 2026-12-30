@@ -103,6 +103,7 @@ interface RemoteTeamTransportProps {
   onDiagnostic?: (step: RemoteTeamDiagnostic["step"], detail: string | undefined) => void;
   onMembershipChanged?: () => Promise<void>;
   onNetworkRestored?: () => void;
+  onPathRepair?: (repairing: boolean) => void;
   onTeamEvent: (hostId: string, event: RemoteTeamEvent) => void;
 }
 
@@ -543,6 +544,7 @@ export const RemoteTeamTransport = memo(
         latest.current.props.onDiagnostic?.(step, detail);
       },
       onNetworkRestored: async () => latest.current.props.onNetworkRestored?.(),
+      onPathRepair: async (_hostId: string, repairing: boolean) => latest.current.props.onPathRepair?.(repairing),
       onTeamEvents: async (hostId: string, events: RemoteTeamEvent[]) => {
         const { onTeamEvent } = latest.current.props;
         let failure: { error: unknown } | null = null;

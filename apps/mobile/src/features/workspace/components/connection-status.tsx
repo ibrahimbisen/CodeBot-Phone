@@ -24,13 +24,13 @@ function ConnectionStatusText({ server: shown, note }: { server: MobileServer; n
   const title = asleep
     ? t("mobile.workspace.status.hostAsleepTitle")
     : reconnecting
-      ? t("mobile.workspace.status.reconnecting")
+      ? t(server.reconnecting ? "mobile.workspace.status.reconnecting" : "mobile.workspace.status.offline")
       : serverStatusLabel(server, t);
   const detail = asleep
     ? t("mobile.workspace.status.hostAsleepDetail")
     : reconnecting
-    ? t("mobile.workspace.status.attempt", { attempt: recoveryAttempt(recovery), limit: REMOTE_RETRY_LIMIT })
-    : server.connectionMessage && sourceText(server.connectionMessage);
+      ? t("mobile.workspace.status.attempt", { attempt: recoveryAttempt(recovery), limit: REMOTE_RETRY_LIMIT })
+      : server.connectionMessage && sourceText(server.connectionMessage);
   const remainingSeconds = reconnecting && !asleep ? recoveryCountdown(recovery) : null;
 
   return (

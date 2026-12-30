@@ -905,10 +905,16 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       largeDownload?: RemoteLargeDownload,
       download?: RemoteDownloadWatch,
     ): Promise<T> => {
-      if (serverId) await connectionWaits.whenConnected(serverId);
-      const client = serverId ? connections.current.get(serverId)?.client : null;
-      if (!client) throw new ConnectionUnavailableError(currentText().t("mobile.workspace.error.transportNotReady"));
-      return client.request(method, path, decode, body, upload, onUploadProgress, largeDownload, download);
+      const send = async () => {
+        const client = serverId ? connections.current.get(serverId)?.client : null;
+        if (!client) throw new ConnectionUnavailableError(currentText().t("mobile.workspace.error.transportNotReady"));
+        return client.request(method, path, decode, body, upload, onUploadProgress, largeDownload, download);
+      };
+      if (!serverId) return send();
+      if (method === "GET" && !upload && !largeDownload && !download)
+        return connectionWaits.readAgainAfterBreak(serverId, send);
+      await connectionWaits.whenConnected(serverId);
+      return send();
     },
     [connectionWaits],
   );
@@ -1770,15 +1776,22 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const wakeAttempts = useRef(new Map<string, number>());
   const [recoveryCountdowns] = useState(createRecoveryCountdowns);
   const handleConnectionStatus = useCallback(
-    (hostId: string, status: RemoteRecoveryStatus, failure: RemoteConnectionFailure | null, resuming: boolean) => {
+    (
+      hostId: string,
+      status: RemoteRecoveryStatus,
+      failure: RemoteConnectionFailure | null,
+      resuming: boolean,
+      reconnecting: boolean,
+    ) => {
       recoveryCountdowns.publish(hostId, { status, message: remoteRecoveryMessage(status, failure?.message ?? null) });
       backgroundRefreshStatus(hostId, status);
       if (status.phase === "connecting") limitFirstConnection(hostId);
       changeServer(hostId, (server) => {
-        const next = applyServerRecovery(server, status, failure?.message ?? null, failure, resuming);
+        const next = applyServerRecovery(server, status, failure?.message ?? null, failure, resuming, reconnecting);
         return sameServerRecovery(server, next) ? server : next;
       });
       connectionWaits.setResuming(hostId, resuming && status.phase !== "online");
+      connectionWaits.setLink(hostId, status.phase === "online" ? "online" : reconnecting ? "reconnecting" : "offline");
       if (status.phase === "online") {
         connectionWaits.settle(hostId, null);
         void queryClient.refetchQueries(
@@ -1841,6 +1854,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       for (const { id } of invitedServersRef.current) persistInvitedChat(id);
       connectionWaits.dropAll(new ConnectionUnavailableError(sourceText("error.remote.appInBackground")));
     }
+    connectionWaits.setActive(live);
     directoryRefresh.setActive(live);
   }, [live, directoryRefresh, conversationStore, connectionWaits, persistServer, persistInvitedChat]);
 
@@ -3219,6 +3233,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
               register={registerConnection}
               load={loadServer}
               onStatus={handleConnectionStatus}
+              onRepair={connectionWaits.setRepairing}
               onMembershipChanged={refreshMemberships}
               onTeamEvent={handleTeamEvent}
               onUnavailable={handleServerUnavailable}
@@ -3236,6 +3251,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
               register={registerConnection}
               load={loadInvitedChat}
               onStatus={handleConnectionStatus}
+              onRepair={connectionWaits.setRepairing}
               onMembershipChanged={refreshMemberships}
               onTeamEvent={handleInvitedChatEvent}
               onHostOffline={handleHostOffline}

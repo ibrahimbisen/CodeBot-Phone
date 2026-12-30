@@ -15,11 +15,10 @@ import {
 import { errorReference } from "@codebot/user-errors/reference";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { supportLog, supportLogValue } from "@/features/support/model/support-log";
+import { createLinkStatus, createOutageClock, QUIET_BREAK_MS } from "@/features/workspace/model/link-status";
 import { referencedError } from "@/features/workspace/model/referenced-error";
 import { subscribeNetworkMoves } from "@/shared/lib/network-path";
 import { RemoteTeamTransport, type RemoteTeamTransportRef } from "./remote-team-transport";
-
-const QUIET_RESUME_MS = 5_000;
 
 type QuietReason = "return" | "start" | "drop";
 
@@ -55,7 +54,9 @@ interface Props {
     status: RemoteRecoveryStatus,
     failure: RemoteConnectionFailure | null,
     resuming: boolean,
+    reconnecting: boolean,
   ): void;
+  onRepair?(hostId: string, holding: boolean): void;
   onMembershipChanged?(): Promise<void>;
   onTeamEvent(hostId: string, event: RemoteTeamEvent): void;
   onUnavailable?(hostId: string): void;
@@ -71,6 +72,7 @@ export const ServerConnection = memo(function ServerConnection({
   register,
   load,
   onStatus,
+  onRepair,
   onTeamEvent,
   onMembershipChanged,
   onUnavailable,
@@ -97,14 +99,26 @@ export const ServerConnection = memo(function ServerConnection({
   const resumeOnReturn = useRef(false);
   const onStatusRef = useRef(onStatus);
   onStatusRef.current = onStatus;
+  const onRepairRef = useRef(onRepair);
+  onRepairRef.current = onRepair;
+  const link = useRef<ReturnType<typeof createLinkStatus> | null>(null);
+  const [outage] = useState(() =>
+    createOutageClock(() => {
+      const last = lastStatus.current;
+      if (last && last.status.phase !== "online")
+        onStatusRef.current(hostId, last.status, last.failure, resuming.current, false);
+    }),
+  );
+  useEffect(() => () => outage.dispose(), [outage]);
   const endResume = useCallback(() => {
     clearTimeout(resumeTimer.current);
     resumeTimer.current = undefined;
     if (!resuming.current) return;
     resuming.current = false;
     const last = lastStatus.current;
-    if (last && last.status.phase !== "online") onStatusRef.current(hostId, last.status, last.failure, false);
-  }, [hostId]);
+    if (last && last.status.phase !== "online")
+      onStatusRef.current(hostId, last.status, last.failure, false, outage.reconnecting());
+  }, [hostId, outage]);
   useEffect(() => () => clearTimeout(resumeTimer.current), []);
   const quietStartUsed = useRef(false);
   const quietStart = useCallback(() => {
@@ -114,9 +128,9 @@ export const ServerConnection = memo(function ServerConnection({
     if (last && (last.status.phase !== "connecting" || last.status.attempt > 1)) return;
     resuming.current = true;
     quietReason.current = "start";
-    resumeTimer.current = setTimeout(endResume, QUIET_RESUME_MS);
-    if (last) onStatusRef.current(hostId, last.status, last.failure, true);
-  }, [hostId, endResume]);
+    resumeTimer.current = setTimeout(endResume, QUIET_BREAK_MS);
+    if (last) onStatusRef.current(hostId, last.status, last.failure, true, outage.reconnecting());
+  }, [hostId, endResume, outage]);
   const attach = useCallback((value: RemoteTeamTransportRef | null) => setClient(value), []);
   const onMembershipChangedRef = useRef(onMembershipChanged);
   onMembershipChangedRef.current = onMembershipChanged;
@@ -158,7 +172,15 @@ export const ServerConnection = memo(function ServerConnection({
         if (update.code === "protocol_error") controller.current?.suspend(error);
         else controller.current?.offline(error);
       }
+      if (update.state !== "connecting") link.current?.repairing(false);
       if (update.resync) controller.current?.refresh();
+    },
+    [hostId],
+  );
+  const handlePathRepair = useCallback(
+    (repairing: boolean) => {
+      supportLog.add("info", "connection", `${hostId} ${repairing ? "repairs the connection" : "repair ended"}`);
+      link.current?.repairing(repairing);
     },
     [hostId],
   );
@@ -169,6 +191,50 @@ export const ServerConnection = memo(function ServerConnection({
     let failure: RemoteConnectionFailure | null = null;
     let loggedStatus = "";
     let context: ServerLoadContext = { stage: "connection", isCurrent: () => false, check: false };
+    const showStatus = (status: RemoteRecoveryStatus) => {
+      if (disposed) return;
+      const logged = `${status.phase}:${status.attempt}`;
+      if (logged !== loggedStatus) {
+        loggedStatus = logged;
+        supportLog.add(
+          "info",
+          "connection",
+          `${hostId} recovery ${status.phase}, attempt ${status.attempt}${status.phase !== "connecting" && status.remainingSeconds ? `, retry in ${status.remainingSeconds} s` : ""}`,
+        );
+      }
+      const dropped = lastStatus.current?.status.phase === "online" && status.phase !== "online";
+      if (dropped) droppedAt.current = Date.now();
+      if (dropped && activeRef.current && !resuming.current && status.phase !== "suspended") {
+        const quietMs = shownStatus.quietTimeLeft();
+        clearTimeout(resumeTimer.current);
+        resuming.current = quietMs > 0;
+        quietReason.current = "drop";
+        resumeTimer.current = quietMs > 0 ? setTimeout(endResume, quietMs) : undefined;
+      }
+      if (status.phase === "online") {
+        if (droppedAt.current !== null)
+          supportLog.add(
+            "info",
+            "connection",
+            `${hostId} is back after ${Date.now() - droppedAt.current} ms${failure ? `; the drop: ${failure.message}${failure.reference ? ` [${failure.reference}]` : ""}` : ""}`,
+          );
+        droppedAt.current = null;
+        failure = null;
+      }
+      if (resuming.current && endsQuietResume(status, quietReason.current)) {
+        clearTimeout(resumeTimer.current);
+        resumeTimer.current = undefined;
+        resuming.current = false;
+      }
+      lastStatus.current = { status, failure };
+      if (status.phase === "suspended") outage.update(false);
+      else outage.update(status.phase !== "online");
+      onStatus(hostId, status, failure, resuming.current, outage.reconnecting());
+    };
+    const shownStatus = createLinkStatus({
+      show: showStatus,
+      hold: (holding) => onRepairRef.current?.(hostId, holding),
+    });
     const recovery = createRemoteConnectionRecovery(
       (check) => {
         const attempt = ++generation.current;
@@ -201,45 +267,10 @@ export const ServerConnection = memo(function ServerConnection({
       (error) => {
         failure = remoteConnectionFailureDetails(context.stage, error);
       },
-      (status) => {
-        if (disposed) return;
-        const logged = `${status.phase}:${status.attempt}`;
-        if (logged !== loggedStatus) {
-          loggedStatus = logged;
-          supportLog.add(
-            "info",
-            "connection",
-            `${hostId} recovery ${status.phase}, attempt ${status.attempt}${status.phase !== "connecting" && status.remainingSeconds ? `, retry in ${status.remainingSeconds} s` : ""}`,
-          );
-        }
-        const dropped = lastStatus.current?.status.phase === "online" && status.phase !== "online";
-        if (dropped) droppedAt.current = Date.now();
-        if (dropped && activeRef.current && !resuming.current && status.phase !== "suspended") {
-          resuming.current = true;
-          quietReason.current = "drop";
-          clearTimeout(resumeTimer.current);
-          resumeTimer.current = setTimeout(endResume, QUIET_RESUME_MS);
-        }
-        if (status.phase === "online") {
-          if (droppedAt.current !== null)
-            supportLog.add(
-              "info",
-              "connection",
-              `${hostId} is back after ${Date.now() - droppedAt.current} ms${failure ? `; the drop: ${failure.message}${failure.reference ? ` [${failure.reference}]` : ""}` : ""}`,
-            );
-          droppedAt.current = null;
-          failure = null;
-        }
-        if (resuming.current && endsQuietResume(status, quietReason.current)) {
-          clearTimeout(resumeTimer.current);
-          resumeTimer.current = undefined;
-          resuming.current = false;
-        }
-        lastStatus.current = { status, failure };
-        onStatus(hostId, status, failure, resuming.current);
-      },
+      (status) => shownStatus.recovery(status),
     );
     controller.current = recovery;
+    link.current = shownStatus;
     register(hostId, {
       client,
       refresh: () => recovery.refresh(),
@@ -254,13 +285,19 @@ export const ServerConnection = memo(function ServerConnection({
       disposed = true;
       generation.current += 1;
       recovery.dispose();
+      shownStatus.dispose();
       controller.current = null;
+      link.current = null;
       register(hostId, null);
     };
-  }, [client, hostId, publicKey, register, load, onStatus, quietStart]);
+  }, [client, hostId, publicKey, register, load, onStatus, quietStart, endResume, outage]);
 
   useEffect(() => {
     const returned = active && inactiveSince.current !== null;
+    if (returned || !active) {
+      outage.setActive(active);
+      link.current?.setActive(active);
+    }
     if (!active) {
       generation.current += 1;
       inactiveSince.current ??= Date.now();
@@ -273,9 +310,10 @@ export const ServerConnection = memo(function ServerConnection({
         resumeOnReturn.current = false;
         resuming.current = true;
         quietReason.current = "return";
-        resumeTimer.current = setTimeout(endResume, QUIET_RESUME_MS);
+        resumeTimer.current = setTimeout(endResume, QUIET_BREAK_MS);
         const last = lastStatus.current;
-        if (last && last.status.phase !== "online") onStatusRef.current(hostId, last.status, last.failure, true);
+        if (last && last.status.phase !== "online")
+          onStatusRef.current(hostId, last.status, last.failure, true, outage.reconnecting());
       }
       if (Date.now() - inactiveSince.current >= lostAfterMs.current) controller.current?.offline();
       inactiveSince.current = null;
@@ -291,7 +329,7 @@ export const ServerConnection = memo(function ServerConnection({
       membershipRefreshPending.current = false;
       void onMembershipChanged?.().catch(() => undefined);
     }
-  }, [active, hostId, onMembershipChanged, endResume]);
+  }, [active, hostId, onMembershipChanged, endResume, outage]);
 
   return (
     <RemoteTeamTransport
@@ -301,6 +339,7 @@ export const ServerConnection = memo(function ServerConnection({
       directory={directory}
       onMembershipChanged={onMembershipChanged}
       onNetworkRestored={handleNetworkRestored}
+      onPathRepair={handlePathRepair}
       onTeamEvent={onTeamEvent}
       onConnectionUpdate={handleConnectionUpdate}
     />
