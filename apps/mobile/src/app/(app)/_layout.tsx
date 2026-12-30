@@ -4,7 +4,7 @@ import { router, useGlobalSearchParams, useSegments } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useThemeColor } from "heroui-native/hooks";
 import { type PropsWithChildren, useCallback, useEffect, useMemo, useRef } from "react";
-import { TextInput } from "react-native";
+import { TextInput, useWindowDimensions } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { ChatListPaneProvider } from "@/features/agents/components/chat-list-pane-context";
 import { ConnectedScreen } from "@/features/agents/screens/connected-screen";
@@ -22,6 +22,7 @@ import { useNotificationTaps } from "@/features/push-notifications/use-notificat
 import type { QuickActionTarget } from "@/features/quick-actions/model/quick-action-items";
 import { shareCodeBot } from "@/features/quick-actions/model/share-app";
 import { setQuickActionNavigator } from "@/features/quick-actions/quick-actions-native";
+import { TerminalSessionsHost } from "@/features/remote-tools/components/terminal-sessions-host";
 import { requestHomeSearch } from "@/features/search/model/home-search-request";
 import { AppDrawerShell, useAppDrawer } from "@/features/servers/components/app-drawer-shell";
 import { watchAndroidShares } from "@/features/share/model/android-share-watch";
@@ -471,6 +472,20 @@ function AuthenticatedStack() {
       <Stack.Screen name="server-library" options={largeTitlePage} />
       <Stack.Screen name="server-live-pages" options={largeTitlePage} />
       <Stack.Screen name="server-velm" options={largeTitlePage} />
+      <Stack.Screen name="server-dev-servers" options={largeTitlePage} />
+      <Stack.Screen name="server-dev-server" options={largeTitlePage} />
+      <Stack.Screen name="start-dev-server" options={formSheet([0.85])} />
+      <Stack.Screen
+        name="server-terminal"
+        options={{
+          animation: pushAnimation,
+          contentStyle: { backgroundColor: background },
+          fullScreenGestureEnabled: false,
+          gestureEnabled: true,
+          orientation: "all",
+          ...nativeBarOptions,
+        }}
+      />
       <Stack.Screen
         name="server-velm-board"
         options={{
@@ -506,12 +521,17 @@ function AuthenticatedStack() {
   );
 }
 
+/** Only the terminal turns with the phone. A phone on its side is wide, but it has no height for two columns. */
+const TURNED_PHONE_MAX_HEIGHT = 480;
+
 function AuthenticatedSplit({ children }: PropsWithChildren) {
   const onboarding = useHomeOnboarding();
   const { t } = useText();
+  const { width, height } = useWindowDimensions();
+  const turnedPhone = width > height && height < TURNED_PHONE_MAX_HEIGHT;
   return (
     <AdaptiveSplit
-      enabled={!onboarding.active}
+      enabled={!onboarding.active && !turnedPhone}
       resizeLabel={t("mobile.agent.home.chatListWidth")}
       pane={
         <ChatListPaneProvider>
@@ -539,6 +559,7 @@ export default function AuthenticatedLayout() {
               </AuthenticatedSplit>
               <MermaidRendererHost />
               <AudioWaveformHost />
+              <TerminalSessionsHost />
             </QueuedMessagesProvider>
           </AppDrawerShell>
         </OutboxProvider>

@@ -268,6 +268,8 @@ export type ServerUpdateAccess = "admin" | "member";
 export interface SidebarProject {
   id: string;
   name: string;
+  /** The main folder on the host. Empty when the host does not send it. */
+  folder?: string;
   agentIds: string[];
 }
 
@@ -346,7 +348,7 @@ type MobileBrowserTabAction =
   | { type: "navigate"; tabId: string; direction: "back" | "forward" }
   | { type: "reload"; tabId: string }
   | { type: "load"; tabId: string; url: string }
-  | { type: "open"; url: string; ownerAgentId: string; ownerThreadId: string | null }
+  | { type: "open"; url: string; ownerAgentId: string | null; ownerThreadId: string | null }
   | { type: "close"; tabId: string };
 
 export interface MobileWorkspaceContextValue {
@@ -687,6 +689,8 @@ export interface MobileWorkspaceContextValue {
   canReadMachineMetrics: (serverId: string) => boolean;
   loadMachineMetrics: (serverId: string) => Promise<MachineMetrics>;
   canControlComputer: (serverId: string) => boolean;
+  canUseRemoteTerminals: (serverId: string) => boolean;
+  canUseRemoteDevServers: (serverId: string) => boolean;
   remoteDesktopConnection: (serverId: string) => RemoteDesktopConnection | null;
   loadServerStorage: (serverId: string, force?: boolean) => Promise<StorageUsage>;
   loadLibraryFolders: (serverId: string) => Promise<LibraryFoldersSnapshot>;
@@ -934,6 +938,8 @@ export type MobileWorkspaceCapabilityCheck =
   | "canUseLivePages"
   | "canUseVelm"
   | "canControlComputer"
+  | "canUseRemoteTerminals"
+  | "canUseRemoteDevServers"
   | "canSetAgentNotificationLevel";
 
 type ServerCheckKey =
