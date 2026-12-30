@@ -4,6 +4,7 @@ import { backgroundRefreshNative } from "@/features/background-refresh/backgroun
 import { supportLog } from "@/features/support/model/support-log";
 
 const REFRESH_DEADLINE_MS = 25_000;
+const LEAVE_DEADLINE_MS = 1_000;
 
 interface RefreshWindow {
   readonly pending: Set<string>;
@@ -16,6 +17,7 @@ interface BackgroundRefreshInput {
   foreground: boolean;
   serverIds(): readonly string[];
   loaded(): Promise<void>;
+  leave(): Promise<void>;
   saved(): Promise<void>;
 }
 
@@ -102,6 +104,11 @@ export function useBackgroundRefresh(input: BackgroundRefreshInput): BackgroundR
           committed.current = resolve;
           setState({ refreshing: false });
         });
+      if (!disposed && !inputRef.current.foreground)
+        await Promise.race([
+          inputRef.current.leave(),
+          new Promise<void>((resolve) => setTimeout(resolve, LEAVE_DEADLINE_MS)),
+        ]);
       await inputRef.current.saved();
       supportLog.add(
         finished.loaded.size === serverIds.length ? "info" : "warn",

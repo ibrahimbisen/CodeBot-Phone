@@ -62,6 +62,7 @@ import RemoteTeamBridge, { type RemoteTeamBridgeHandle } from "./remote-team-bri
 export interface RemoteTeamTransportRef {
   connect(hostId: string, hostPublicKey: string): Promise<{ kept: boolean }>;
   disconnect(): Promise<void>;
+  leave(): Promise<void>;
   networkChanged(): void;
   newPage(): void;
   request<T>(
@@ -110,6 +111,7 @@ interface RemoteTeamTransportProps {
 type RemoteTeamCommandInput =
   | { type: "connect"; hostId: string; hostPublicKey: string }
   | { type: "disconnect" }
+  | { type: "leave" }
   | {
       type: "request";
       method: string;
@@ -256,7 +258,7 @@ export const RemoteTeamTransport = memo(
                       : {}),
                   ...(next.downloadSize === undefined ? {} : { downloadSize: next.downloadSize }),
                 }
-              : { id, type: "disconnect" };
+              : { id, type: next.type };
         const fileRef = command.type === "request" ? command.upload?.file?.ref : undefined;
         const saved = command.type === "request" ? command.largeDownload : undefined;
         const savedFile = saved?.file;
@@ -319,6 +321,9 @@ export const RemoteTeamTransport = memo(
               result.error ?? currentText().t("mobile.workspace.error.disconnectFailed"),
               result.reference,
             );
+        },
+        leave: async () => {
+          await enqueue({ type: "leave" });
         },
         request: async <T,>(
           method: string,

@@ -508,6 +508,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     foreground,
     serverIds: () => serversRef.current.map((server) => server.id),
     loaded: () => allSettled(serverLoads.current),
+    leave: () => allSettled(new Set([...connections.current.values()].map((connection) => connection.leave()))),
     saved: () => allSettled(cacheWrites.current),
   });
   const live = foreground || backgroundRefreshing;

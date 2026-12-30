@@ -33,6 +33,7 @@ export interface ServerConnectionHandle {
   refresh(): void;
   reconnect(): void;
   quietStart(): void;
+  leave(): Promise<void>;
 }
 
 export interface ServerLoadContext {
@@ -97,6 +98,7 @@ export const ServerConnection = memo(function ServerConnection({
   const droppedAt = useRef<number | null>(null);
   const resumeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const resumeOnReturn = useRef(false);
+  const left = useRef(false);
   const onStatusRef = useRef(onStatus);
   onStatusRef.current = onStatus;
   const onRepairRef = useRef(onRepair);
@@ -279,6 +281,11 @@ export const ServerConnection = memo(function ServerConnection({
         recovery.refresh();
       },
       quietStart,
+      leave: async () => {
+        if (activeRef.current) return;
+        left.current = true;
+        await client.leave();
+      },
     });
     recovery.setActive(activeRef.current);
     return () => {
@@ -315,7 +322,8 @@ export const ServerConnection = memo(function ServerConnection({
         if (last && last.status.phase !== "online")
           onStatusRef.current(hostId, last.status, last.failure, true, outage.reconnecting());
       }
-      if (Date.now() - inactiveSince.current >= lostAfterMs.current) controller.current?.offline();
+      if (left.current || Date.now() - inactiveSince.current >= lostAfterMs.current) controller.current?.offline();
+      left.current = false;
       inactiveSince.current = null;
     }
     controller.current?.setActive(active);

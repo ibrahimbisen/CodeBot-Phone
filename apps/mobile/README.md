@@ -322,8 +322,10 @@ the user unlocks. Expo Go does not have the module: it measures with the phone c
 While the user is signed in, the phone asks the system for a background refresh at most once every
 15 minutes. The system decides when it runs. In a refresh, the workspace makes the server connections
 active for at most 25 seconds. It waits until each server loads with its channels and open chats, or
-stops at the retry cooldown, then saves the encrypted workspace copy and makes the connections
-inactive again. The app stays "away" for the hosts, so they continue to send notifications, and a
+stops at the retry cooldown, then makes the connections inactive again, tells each host that it leaves,
+and saves the encrypted workspace copy. Without this message a host keeps the silent connection for about
+90 seconds (30 seconds until it sees the loss, and 60 seconds of waiting). The account session stays for the next
+connection. A connection with a message that waits for its answer stays open. The app stays "away" for the hosts, so they continue to send notifications, and a
 chat on screen is not marked as read. A refresh sends no connection analytics.
 
 - iOS uses `BGAppRefreshTask` with the identifier `run.codebot.mobile.refresh` (`UIBackgroundModes`

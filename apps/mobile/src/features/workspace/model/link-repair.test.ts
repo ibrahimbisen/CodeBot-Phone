@@ -70,7 +70,7 @@ describe("the connection of the phone on weak internet", () => {
       await link.pass(seconds * 1_000);
       link.network.up = true;
       const back = Date.now();
-      await link.finish(sent);
+      expect(await link.finish(sent)).toMatchObject({ ok: true, status: 200 });
       expect(Date.now() - back).toBeLessThan(15_000);
       expect(link.host.copies).toEqual(["once"]);
       expect(link.lost()).toEqual([]);
@@ -160,6 +160,75 @@ describe("the connection of the phone on weak internet", () => {
     link.peer.setActive(true);
     expect(await link.finish(link.connect())).toMatchObject({ ok: true, kept: false });
     expect(link.log.connections).toBe(1);
+  });
+
+  it("connects again at once when a host drops the link after 15 s and Signal still works", async () => {
+    const link = await online();
+    link.silencePath();
+    await link.pass(15_000);
+    link.dropLinks();
+    await link.pass(500);
+    expect(link.lost()).toHaveLength(1);
+    expect(await link.connectAgain()).toBeLessThan(3_000);
+    expect(link.log.sessions).toBe(1);
+  });
+
+  for (const refuses of [false, true]) {
+    const answer = refuses ? "Signal refuses the old link" : "the host answers with a new key";
+    it(`connects again quickly after a break of 20 s when the host dropped the link and ${answer}`, async () => {
+      const link = await online();
+      link.host.refusesOldLinks = refuses;
+      link.network.up = false;
+      link.losePath();
+      await link.pass(15_000);
+      link.dropLinks();
+      await link.pass(5_000);
+      link.network.up = true;
+      link.peer.networkRestored();
+      expect(await link.connectAgain()).toBeLessThan(3_000);
+      expect(await link.finish(link.request("GET", COMPATIBILITY, {}, 30_000))).toMatchObject({ ok: true });
+      expect(link.log.connections).toBe(2);
+      expect(link.log.sessions).toBe(1);
+    });
+
+    it(`connects again quickly after 5 minutes in the background when ${answer}`, async () => {
+      const link = await online();
+      link.host.refusesOldLinks = refuses;
+      link.peer.setActive(false);
+      link.losePath();
+      await link.pass(90_000, 1_000);
+      link.dropLinks();
+      await link.pass(3.5 * MINUTE, 1_000);
+      link.peer.setActive(true);
+      expect(await link.connectAgain()).toBeLessThan(3_000);
+      expect(link.log.connections).toBe(2);
+      expect(link.log.sessions).toBe(1);
+    });
+  }
+
+  it("tells the host when a refresh in the background ends, and keeps the session", async () => {
+    const link = await online();
+    link.peer.setActive(false);
+    expect(await link.finish(link.leave())).toMatchObject({ ok: true, kept: false });
+    await link.pass(500);
+    expect(link.host.left).toEqual(["connection-1"]);
+    await link.pass(15 * MINUTE, 1_000);
+    link.peer.setActive(true);
+    expect(await link.connectAgain()).toBeLessThan(3_000);
+    expect(link.log.sessions).toBe(1);
+  });
+
+  it("does not leave while the app is open or a message has no answer", async () => {
+    const link = await online();
+    expect(await link.finish(link.leave())).toMatchObject({ kept: true });
+    link.network.answerDelayMs = 5_000;
+    const sent = link.request("POST", "/v1/channels/commands", note("once"));
+    await link.pass(1_000);
+    link.peer.setActive(false);
+    expect(await link.finish(link.leave())).toMatchObject({ kept: true });
+    expect(await link.finish(sent)).toMatchObject({ ok: true, status: 200 });
+    expect(link.host.left).toEqual([]);
+    expect(link.host.copies).toEqual(["once"]);
   });
 
   it("keeps the connection over a network change", async () => {

@@ -14,7 +14,6 @@ import { Effect } from "effect";
 import { vi } from "vitest";
 
 const HOST_ID = "host-1";
-const HOST_FINGERPRINT = "AA:BB";
 const CLIENT_FINGERPRINT = "CC:DD";
 const HOST_NONCE = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const LATENCY_MS = 100;
@@ -22,6 +21,17 @@ const CONNECT_MS = 300;
 const ICE_DISCONNECTED_MS = 5_000;
 const ICE_FAILED_MS = 25_000;
 const STEP_MS = 100;
+const CHANNEL = {
+  id: "notes",
+  name: "Notes",
+  title: "",
+  instructions: "",
+  members: [],
+  leadAgentId: null,
+  archived: false,
+  revision: 1,
+  createdAt: "2026-12-30T00:00:00.000Z",
+};
 
 interface HostRules {
   restartLimit: number;
@@ -33,10 +43,15 @@ export const CURRENT_HOST: HostRules = { restartLimit: 10, restartMemoryMs: 10 *
 interface HostLink {
   restarts: number;
   restartedAt: number;
+  version: number;
+  dropped: boolean;
 }
 
 interface HostState {
   running: boolean;
+  refusesOldLinks: boolean;
+  opened: number;
+  left: string[];
   links: Map<string, HostLink>;
   copies: string[];
   restarts: number;
@@ -65,7 +80,15 @@ export async function createLinkSimulator(options: { host?: HostRules; repairGra
     createEd25519Identity((size) => new Uint8Array(size).fill(7)),
   );
   const network = { up: true, answerDelayMs: 0, trickle: false };
-  const host: HostState = { running: true, links: new Map(), copies: [], restarts: 0 };
+  const host: HostState = {
+    running: true,
+    refusesOldLinks: false,
+    opened: 0,
+    left: [],
+    links: new Map(),
+    copies: [],
+    restarts: 0,
+  };
   const log: LinkLog = {
     sessions: 0,
     connections: 0,
@@ -101,8 +124,9 @@ export async function createLinkSimulator(options: { host?: HostRules; repairGra
     }
 
     send(text: string) {
+      if (this.readyState !== FakeSocket.OPEN) return;
       later(() => {
-        if (!this.#lost && this.readyState === FakeSocket.OPEN) receiveSignal(this, JSON.parse(text));
+        if (!this.#lost) receiveSignal(this, JSON.parse(text));
       }, LATENCY_MS);
     }
 
@@ -270,7 +294,9 @@ export async function createLinkSimulator(options: { host?: HostRules; repairGra
       if (!host.running) return socket.deliver({ type: "error", code: "host_unavailable", message: "No host." });
       const connectionId = message.token?.startsWith("resume-")
         ? message.token.slice("resume-".length)
-        : `connection-${host.links.size + 1}`;
+        : `connection-${++host.opened}`;
+      if (host.refusesOldLinks && host.links.get(connectionId)?.dropped)
+        return socket.deliver({ type: "error", code: "authentication_required", message: "The ticket is not valid." });
       return socket.deliver({
         type: "ready",
         connectionId,
@@ -279,11 +305,19 @@ export async function createLinkSimulator(options: { host?: HostRules; repairGra
         reconnectGraceMs: 10 * 60_000,
       });
     }
+    if (message.type === "disconnect" && message.connectionId) {
+      host.left.push(message.connectionId);
+      host.links.delete(message.connectionId);
+      return;
+    }
     if (message.type !== "offer" || !message.connectionId || !host.running) return;
     const { connectionId } = message;
     const link = host.links.get(connectionId);
-    if (!link) host.links.set(connectionId, { restarts: 0, restartedAt: Date.now() });
-    else {
+    if (!link) host.links.set(connectionId, { restarts: 0, restartedAt: Date.now(), version: 1, dropped: false });
+    else if (link.dropped) {
+      link.dropped = false;
+      link.version += 1;
+    } else {
       if (Date.now() - link.restartedAt > rules.restartMemoryMs) link.restarts = 0;
       link.restartedAt = Date.now();
       link.restarts += 1;
@@ -294,7 +328,7 @@ export async function createLinkSimulator(options: { host?: HostRules; repairGra
       type: "answer",
       connectionId,
       channel: "team",
-      sdp: `a=fingerprint:sha-256 ${HOST_FINGERPRINT}\r\n`,
+      sdp: `a=fingerprint:sha-256 AA:0${host.links.get(connectionId)?.version ?? 1}\r\n`,
     });
   }
 
@@ -309,7 +343,7 @@ export async function createLinkSimulator(options: { host?: HostRules; repairGra
         clientNonce,
         hostNonce: HOST_NONCE,
         clientFingerprint: CLIENT_FINGERPRINT,
-        hostFingerprint: HOST_FINGERPRINT,
+        hostFingerprint: channel.connection.remoteDescription?.sdp.split(" ")[1]?.trim() ?? "",
       });
       const signature = await Effect.runPromise(signEd25519(new TextEncoder().encode(transcript), identity.secretKey));
       channel.deliver({
@@ -328,7 +362,9 @@ export async function createLinkSimulator(options: { host?: HostRules; repairGra
         ? { appVersion: "1.0.0", protocol: { minimum: 1, maximum: 8 }, capabilities: [] }
         : path === "/v1/agents"
           ? []
-          : {};
+          : path === "/v1/channels/commands"
+            ? CHANNEL
+            : {};
     later(
       () => channel.deliver({ type: "response", requestId, result: { status: 200, body: answer } }),
       network.answerDelayMs,
@@ -400,6 +436,23 @@ export async function createLinkSimulator(options: { host?: HostRules; repairGra
     losePath() {
       for (const socket of sockets) socket.lose();
       for (const connection of connections) connection.lose();
+    },
+    dropLinks() {
+      for (const [connectionId, link] of host.links) {
+        link.dropped = true;
+        link.restarts = 0;
+        for (const socket of sockets) socket.deliver({ type: "disconnect", connectionId });
+      }
+      for (const connection of connections) connection.lose();
+    },
+    leave: () => peer.execute({ id: nextId(), type: "leave" }),
+    async connectAgain(limitMs = 60_000) {
+      const from = Date.now();
+      while (Date.now() - from < limitMs) {
+        const result = await this.finish(this.connect());
+        if (result.ok) return Date.now() - from;
+      }
+      throw new Error("The phone did not connect again.");
     },
     silencePath() {
       for (const connection of connections) connection.silent = true;
