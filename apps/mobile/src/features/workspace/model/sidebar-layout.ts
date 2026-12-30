@@ -17,7 +17,7 @@ import type { MobileAgent } from "./workspace-types";
  */
 const UNASSIGNED_FOLDER_TITLE = "Unassigned";
 
-export { isProjectSectionId, sidebarThreads, withProjectFolders } from "./project-folders";
+export { isProjectSectionId, projectSectionId, sidebarThreads, withProjectFolders } from "./project-folders";
 
 export type MobileSidebarItem =
   | { kind: "waiting"; id: string; count: number }

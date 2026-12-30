@@ -13,6 +13,8 @@ const DRAWER_TOOL_IDS = [
   "velm",
   "providers",
   "remoteDesktop",
+  "terminal",
+  "devServers",
   "members",
 ] as const;
 

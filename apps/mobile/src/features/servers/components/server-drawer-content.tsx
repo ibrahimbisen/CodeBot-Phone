@@ -2,6 +2,7 @@ import type { MobileTranslate } from "@codebot/i18n/mobile";
 import type { Href } from "expo-router";
 import { Typography } from "heroui-native";
 import type { LucideIcon } from "lucide-react-native";
+import AppWindow from "lucide-react-native/icons/app-window";
 import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import ChartArea from "lucide-react-native/icons/chart-area";
 import Check from "lucide-react-native/icons/check";
@@ -18,6 +19,7 @@ import Plus from "lucide-react-native/icons/plus";
 import Settings from "lucide-react-native/icons/settings";
 import Shapes from "lucide-react-native/icons/shapes";
 import Sparkles from "lucide-react-native/icons/sparkles";
+import SquareTerminal from "lucide-react-native/icons/square-terminal";
 import Store from "lucide-react-native/icons/store";
 import UsersRound from "lucide-react-native/icons/users-round";
 import Waypoints from "lucide-react-native/icons/waypoints";
@@ -46,6 +48,7 @@ import { useCSSVariable, useUniwind } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import type { MobileSession } from "@/features/auth/api/mobile-auth";
 import { mobileUserName } from "@/features/auth/api/mobile-user-name";
+import { useRemoteToolsAccess } from "@/features/remote-tools/model/use-remote-tools-access";
 import {
   type DrawerToolId,
   isDrawerToolId,
@@ -726,6 +729,7 @@ function DrawerServerTools({
   const workflowsRow = useMobileWorkspaceSelector((current) =>
     serverRowState(current, serverId, (checks) => checks.canUseWorkflows(serverId)),
   );
+  const remoteTools = useRemoteToolsAccess(serverId, open);
   const routes = useMemo(
     (): Record<DrawerToolId, Href> => ({
       tasks: { pathname: "/server-tasks", params: { serverId } },
@@ -738,6 +742,8 @@ function DrawerServerTools({
       velm: { pathname: "/server-velm", params: { serverId } },
       providers: { pathname: "/server-settings/providers", params: { serverId } },
       remoteDesktop: { pathname: "/remote-desktop/[serverId]", params: { serverId } },
+      terminal: { pathname: "/server-terminal", params: { serverId } },
+      devServers: { pathname: "/server-dev-servers", params: { serverId } },
       members: { pathname: "/server-settings/members", params: { serverId } },
     }),
     [serverId],
@@ -783,6 +789,22 @@ function DrawerServerTools({
       remoteDesktop === "hidden"
         ? null
         : { icon: Monitor, label: t("mobile.app.route.remoteDesktop"), disabled: remoteDesktop === "disabled" },
+    terminal:
+      remoteTools.terminals.row === "hidden"
+        ? null
+        : {
+            icon: SquareTerminal,
+            label: t("mobile.remoteTools.terminal.title"),
+            disabled: remoteTools.terminals.row === "disabled",
+          },
+    devServers:
+      remoteTools.devServers.row === "hidden"
+        ? null
+        : {
+            icon: AppWindow,
+            label: t("mobile.remoteTools.devServers.title"),
+            disabled: remoteTools.devServers.row === "disabled",
+          },
     members: { icon: UsersRound, label: t("mobile.app.route.members"), value: values.members },
   };
   const available = layout.order.filter((id) => tools[id] !== null);
