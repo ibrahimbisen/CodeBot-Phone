@@ -7,6 +7,7 @@ import KeyRound from "lucide-react-native/icons/key-round";
 import LogOut from "lucide-react-native/icons/log-out";
 import Pencil from "lucide-react-native/icons/pencil";
 import ShieldCheck from "lucide-react-native/icons/shield-check";
+import SquareTerminal from "lucide-react-native/icons/square-terminal";
 import Trash from "lucide-react-native/icons/trash";
 import UserRoundPlus from "lucide-react-native/icons/user-round-plus";
 import { useMemo, useState } from "react";
@@ -58,7 +59,18 @@ function changeMark(change: ServerAuditChange): { Icon: typeof Crown; tone: Tone
     case "chat-person-added":
       return { Icon: UserRoundPlus, tone: "success" };
     case "chat-person-removed":
+    case "project-unshared":
+    case "project-left":
       return { Icon: LogOut, tone: "danger" };
+    case "project-shared":
+      return { Icon: UserRoundPlus, tone: "success" };
+    case "project-share-level":
+    case "project-share-chats":
+    case "project-trust":
+      return { Icon: KeyRound, tone: "accent" };
+    case "terminal-opened":
+    case "terminal-closed":
+      return { Icon: SquareTerminal, tone: "accent" };
   }
 }
 

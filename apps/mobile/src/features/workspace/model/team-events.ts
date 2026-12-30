@@ -1,5 +1,5 @@
 import type { AgentEvent, TeamRealtimeEvent } from "@codebot/contracts/ipc";
-import type { ProjectsWireEvent } from "@codebot/contracts/team-protocol/projects-v1";
+import type { RemoteProjectEvent } from "@codebot/contracts/team-protocol/project-sharing-v1";
 import { type PlanLimits, withUsageEvent } from "@codebot/team-client/plan-limits";
 import { reconcilePendingRequests } from "@codebot/team-client/runtime-attention";
 import { type QueryClient, replaceEqualDeep } from "@tanstack/react-query";
@@ -11,11 +11,12 @@ import { applyTaskEvent } from "./task-cache";
 
 export type WorkspaceTeamEvent = AgentEvent | TeamRealtimeEvent;
 
-export function isProjectEvent(event: WorkspaceTeamEvent | ProjectsWireEvent): event is ProjectsWireEvent {
+export function isProjectEvent(event: WorkspaceTeamEvent | RemoteProjectEvent): event is RemoteProjectEvent {
   return (
     event.type === "projects-changed" ||
     event.type === "project-chats-changed" ||
-    event.type === "project-activity-changed"
+    event.type === "project-activity-changed" ||
+    event.type === "project-sharing-changed"
   );
 }
 
@@ -27,7 +28,7 @@ export function applyProjectEvent(
   queryClient: QueryClient,
   scope: QueryScope,
   serverId: string,
-  event: ProjectsWireEvent,
+  event: RemoteProjectEvent,
 ): void {
   if (event.type !== "project-activity-changed")
     void queryClient.invalidateQueries({ queryKey: queryKeys.sidebarProjects(scope, serverId) });
