@@ -440,13 +440,14 @@ export function useLiveActivity({
     (force = false) => {
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
-      if (!live || !received.current || disposed.current) return;
+      if (!live || disposed.current) return;
       const preference = useLiveActivitiesPreference.getState();
       if (!preference.ready) return;
       if (!preference.enabled) {
         void syncFor(live.native).show(null);
         return;
       }
+      if (!received.current) return;
       const hiddenServers = hiddenRef.current;
       if (!hiddenServers) return;
       const phoneSecret = secretRef.current;
