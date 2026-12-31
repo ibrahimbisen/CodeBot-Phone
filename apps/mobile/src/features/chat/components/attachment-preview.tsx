@@ -46,6 +46,13 @@ export function knownImageDimensions(id: string): ImageDimensions | null {
   return dimensionCache.get(id);
 }
 
+function readsImageSize(id: string, base64: string): boolean {
+  if (dimensionCache.get(id)) return true;
+  const read = imageDimensions(base64);
+  if (read) dimensionCache.remember(id, read);
+  return read !== null;
+}
+
 export function showsAsImage(attachment: Pick<AttachmentSummary, "kind" | "previewKind">): boolean {
   return attachment.kind === "image" || attachment.previewKind === "image";
 }
@@ -256,7 +263,10 @@ function attachmentFileQuery(
       if (data.file) return { ...data, base64: "", fileUri: data.file.ref };
       const fileUri =
         large || data.mimeType.startsWith("image/") ? await keepFile(serverId, attachment, data) : undefined;
-      return fileUri && large ? { ...data, base64: "", fileUri } : { ...data, fileUri };
+      // The kept file is enough when the size of the image is known (see `keptFile`): the content does not stay
+      // in memory for each photo of the chat.
+      const inFile = fileUri !== undefined && (large || readsImageSize(attachment.id, data.base64));
+      return inFile ? { ...data, base64: "", fileUri } : { ...data, fileUri };
     },
     retry: false,
     staleTime: Infinity,
