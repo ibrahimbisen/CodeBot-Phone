@@ -1,52 +1,93 @@
-import { type SetStateAction, useCallback } from "react";
+import * as Crypto from "expo-crypto";
+import { type SetStateAction, useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { AppState } from "react-native";
 import { create } from "zustand";
-import { outboxChatKey } from "./outbox";
+import { createDraftFiles } from "./composer-draft-files";
+import {
+  ComposerDraftStore,
+  type DraftAttachmentList,
+  type DraftChat,
+  type DraftSendHandle,
+} from "./composer-draft-store";
 
-type DraftChat = Parameters<typeof outboxChatKey>[0];
+const useAccountDrafts = create<{ account: string | null; store: ComposerDraftStore }>(() => ({
+  account: null,
+  store: new ComposerDraftStore(null, Crypto.randomUUID),
+}));
 
-interface Draft {
-  serverId: string;
-  text: string;
+function currentDrafts(): ComposerDraftStore {
+  return useAccountDrafts.getState().store;
 }
 
-const useComposerDrafts = create<{ drafts: Readonly<Record<string, Draft>> }>(() => ({ drafts: {} }));
+AppState.addEventListener("change", (state) => {
+  if (state === "active") void currentDrafts().load();
+  else void currentDrafts().flush();
+});
 
-function writeDraft({ serverId }: DraftChat, key: string, value: SetStateAction<string>): void {
-  useComposerDrafts.setState(({ drafts }) => {
-    const current = drafts[key]?.text ?? "";
-    const text = typeof value === "function" ? value(current) : value;
-    if (text === current) return {};
-    const { [key]: _previous, ...rest } = drafts;
-    return { drafts: text ? { ...rest, [key]: { serverId, text } } : rest };
-  });
+/** Shows the saved drafts of the account that signed in. The drafts of the account before it leave the memory. */
+export function openComposerDrafts(account: string | null): void {
+  const current = useAccountDrafts.getState();
+  if (current.account === account) return;
+  void current.store.close();
+  const store = new ComposerDraftStore(account ? createDraftFiles(account) : null, Crypto.randomUUID);
+  useAccountDrafts.setState({ account, store });
+  void store.load();
+}
+
+/** The user signed out: the drafts also leave the phone. */
+export function deleteComposerDrafts(): void {
+  const { store } = useAccountDrafts.getState();
+  useAccountDrafts.setState({ account: null, store: new ComposerDraftStore(null, Crypto.randomUUID) });
+  void store.erase();
 }
 
 export function useComposerDraft(chat: DraftChat): [string, (value: SetStateAction<string>) => void] {
-  const key = outboxChatKey(chat);
+  const store = useAccountDrafts((state) => state.store);
   const { kind, serverId, id } = chat;
-  const draft = useComposerDrafts((state) => state.drafts[key]?.text ?? "");
+  const draft = useSyncExternalStore(store.subscribe, () => store.text(chat));
   const setDraft = useCallback(
-    (value: SetStateAction<string>) => writeDraft({ kind, serverId, id }, key, value),
-    [key, kind, serverId, id],
+    (value: SetStateAction<string>) => store.setText({ kind, serverId, id }, value),
+    [store, kind, serverId, id],
   );
   return [draft, setDraft];
 }
 
+/** The files of the draft. They stay when the chat closes. */
+export function useDraftAttachments(chat: DraftChat): DraftAttachmentList {
+  const store = useAccountDrafts((state) => state.store);
+  const { kind, serverId, id } = chat;
+  const list = useMemo(() => store.attachments({ kind, serverId, id }), [store, kind, serverId, id]);
+  useEffect(() => list.open(), [list]);
+  return list;
+}
+
+/** True while files of the draft are on their way to the host, also when the screen that sent them closed. */
+export function useDraftSendsFiles(chat: DraftChat): boolean {
+  const store = useAccountDrafts((state) => state.store);
+  return useSyncExternalStore(store.subscribe, () => store.sendsFiles(chat));
+}
+
 export function appendComposerDraft(chat: DraftChat, text: string): void {
-  writeDraft(chat, outboxChatKey(chat), (current) => (current.trim() ? `${current.trimEnd()}\n${text}` : text));
+  currentDrafts().append(chat, text);
 }
 
 export function getComposerDraft(chat: DraftChat): string {
-  return useComposerDrafts.getState().drafts[outboxChatKey(chat)]?.text ?? "";
+  return currentDrafts().text(chat);
+}
+
+export function sendComposerDraft(chat: DraftChat, text: string, fileIds: readonly string[]): DraftSendHandle {
+  return currentDrafts().send(chat, text, fileIds);
+}
+
+export function moveComposerDraft(from: DraftChat, to: DraftChat): void {
+  currentDrafts().move(from, to);
+}
+
+/** Keeps the saved draft until the outbox has the message on the phone, so a stop of the app loses neither. */
+export function keepDraftsUntil(saved: Promise<unknown>): void {
+  currentDrafts().holdSavesUntil(saved);
 }
 
 export function deleteServerDrafts(serverIds: ReadonlySet<string>): void {
-  useComposerDrafts.setState(({ drafts }) => {
-    const kept = Object.entries(drafts).filter(([, draft]) => !serverIds.has(draft.serverId));
-    return kept.length === Object.keys(drafts).length ? {} : { drafts: Object.fromEntries(kept) };
-  });
-}
-
-export function deleteComposerDrafts(): void {
-  useComposerDrafts.setState({ drafts: {} });
+  currentDrafts().deleteServers(serverIds);
 }

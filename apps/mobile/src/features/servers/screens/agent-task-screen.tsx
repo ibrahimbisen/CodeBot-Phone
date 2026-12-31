@@ -1,9 +1,7 @@
 import { avatarHeadColor } from "@codebot/brand/bloub-avatar";
 import { INPUT_LIMITS } from "@codebot/contracts/input-limits";
 import type { AgentTask, RespondToPromptInput } from "@codebot/contracts/ipc";
-import { retryOperationIds } from "@codebot/team-client/retry-operation-id";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import * as Crypto from "expo-crypto";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
@@ -54,6 +52,13 @@ import {
   withQuestionContext,
 } from "@/features/chat/model/chat-messages";
 import type { AgentChatTarget } from "@/features/chat/model/chat-target";
+import {
+  moveComposerDraft,
+  sendComposerDraft,
+  useComposerDraft,
+  useDraftAttachments,
+  useDraftSendsFiles,
+} from "@/features/chat/model/composer-drafts";
 import { promptAskedByThisPerson } from "@/features/chat/model/location-request";
 import {
   answerlessTurnSummaries,
@@ -66,7 +71,6 @@ import { useAgentMentionSkills } from "@/features/chat/model/use-agent-mention-s
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
 import { voiceAccent, voicePalette } from "@/features/chat/model/voice-palette";
 import { agentTaskHoldText } from "@/features/servers/model/agent-task-text";
-import { taskStartId } from "@/features/servers/model/task-start-id";
 import { useThreadActions } from "@/features/servers/model/use-thread-actions";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { useChatPullPreference } from "@/features/settings/model/chat-swipe";
@@ -97,7 +101,10 @@ const PINS_ACTION = "pinned-messages";
 const NO_ALIASES: ReadonlyMap<string, string> = new Map();
 const NO_OLDER = () => {};
 const AWAIT_TURN_MS = 10_000;
-const taskMessageId = retryOperationIds(() => Crypto.randomUUID());
+
+function taskDraftChat(serverId: string, agentId: string, taskId: string) {
+  return { kind: "task" as const, serverId, id: `${agentId}/${taskId}` };
+}
 
 function onThreadDeleted(task: AgentTask, serverId: string) {
   router.dismissTo({ pathname: "/chat/[agentId]", params: { agentId: task.agentId, serverId } });
@@ -396,11 +403,14 @@ function AgentTaskChat({
       : null,
     task?.updatedAt ?? null,
   );
-  const [draft, setDraft] = useState("");
+  const draftChat = useMemo(() => taskDraftChat(serverId, agentId, taskId), [serverId, agentId, taskId]);
+  const [draft, setDraft] = useComposerDraft(draftChat);
   const [sendError, setSendError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const sendsFiles = useDraftSendsFiles(draftChat);
   const filesAllowed = canAttachThreadFiles(serverId);
-  const attachments = useChatAttachments([], undefined, () => attachmentSupport(serverId));
+  const draftAttachments = useDraftAttachments(draftChat);
+  const attachments = useChatAttachments(draftAttachments, undefined, () => attachmentSupport(serverId));
   const menuProgress = useSharedValue(0);
   const [awaitingTurn, setAwaitingTurn] = useState(false);
   const ready = isDraft || Boolean(conversation.data);
@@ -482,20 +492,29 @@ function AgentTaskChat({
   async function send(value: string) {
     const text = value.trim();
     const files = filesAllowed ? attachments.items : [];
-    if ((!text && files.length === 0) || !canSend || (sending && (isDraft || files.length > 0))) return;
+    if ((!text && files.length === 0) || !canSend || sendsFiles || (sending && (isDraft || files.length > 0))) return;
     if (files.length > INPUT_LIMITS.attachments) {
       void haptics.notification("error");
       setSendError(t("mobile.chat.attachment.limit", { limit: INPUT_LIMITS.attachments }));
       return;
     }
-    setDraft("");
+    const answer = answersQuestion && files.length === 0;
+    if (answer && questionForm.disabled) return;
     setSendError(null);
     Keyboard.dismiss();
     void haptics.impact();
-    if (answersQuestion && files.length === 0) {
-      if (!questionForm.disabled) questionForm.answerText(mentionDraft(text).text);
+    if (answer) {
+      setDraft("");
+      questionForm.answerText(mentionDraft(text).text);
       return;
     }
+    const fileIds = files.map((file) => file.id);
+    // The text and the files stay saved until the host has them, also when this screen closes.
+    const message = sendComposerDraft(draftChat, text, fileIds);
+    const sent = () => {
+      draftAttachments.remove(new Set(fileIds));
+      message.sent();
+    };
     const withFiles = <R,>(deliver: (attachmentDraftIds: string[]) => Promise<R>) =>
       uploadChatAttachments(files, {
         upload: (file, onProgress) => uploadAttachment(agentId, file, serverId, onProgress),
@@ -504,23 +523,17 @@ function AgentTaskChat({
       });
     if (isDraft) {
       setSending(true);
-      const start = taskStartId(
-        serverId,
-        agentId,
-        text,
-        files.map((file) => file.id),
-      );
       try {
         const started = await withFiles((attachmentDraftIds) =>
-          startAgentTask({ agentId, text, attachmentDraftIds, clientMessageId: start.id }, serverId),
+          startAgentTask({ agentId, text, attachmentDraftIds, clientMessageId: message.id }, serverId),
         );
-        attachments.clear();
+        sent();
+        moveComposerDraft(draftChat, taskDraftChat(serverId, agentId, started.id));
         addStartedTask(queryClient, queryScope, serverId, started);
         router.setParams<"/task/[taskId]">({ taskId: started.id });
       } catch (error) {
-        start.failed();
+        message.failed();
         void haptics.notification("error");
-        setDraft((current) => (current.trim() ? current : value));
         setSendError(errorMessage(error, t("mobile.server.threads.error.start")));
         setSending(false);
       }
@@ -530,18 +543,16 @@ function AgentTaskChat({
     if (startsTurn && ready) motion.beginSend();
     else motion.scrollToLatest();
     setSending(true);
-    const message = taskMessageId([serverId, agentId, taskId, text, files.map((file) => file.id)]);
     try {
       await withFiles((attachmentDraftIds) =>
         sendAgentTaskMessage({ agentId, taskId, text, attachmentDraftIds, clientMessageId: message.id }, serverId),
       );
-      attachments.clear();
+      sent();
       if (startsTurn) setAwaitingTurn(true);
     } catch (error) {
       message.failed();
       motion.cancelSend();
       void haptics.notification("error");
-      setDraft((current) => (current.trim() ? current : value));
       setSendError(errorMessage(error, t("mobile.server.threads.error.send")));
     } finally {
       setSending(false);
@@ -830,7 +841,7 @@ function AgentTaskChat({
                       )
               }
               bottomInset={insets.bottom}
-              disabled={!canSend || (sending && (isDraft || attachments.items.length > 0))}
+              disabled={!canSend || sendsFiles || (sending && (isDraft || attachments.items.length > 0))}
               attachments={filesAllowed ? attachments : undefined}
               menuOpen={attachments.menuOpen}
               menuProgress={menuProgress}

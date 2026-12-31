@@ -32,7 +32,11 @@ import { ChatNewMessagesPill } from "@/features/chat/components/chat-new-message
 import { ChatSyncStatus } from "@/features/chat/components/chat-sync-status";
 import type { ChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
 import type { ComposerContextMeter } from "@/features/chat/components/composer-context-ring";
-import { useChatAttachments } from "@/features/chat/components/use-chat-attachments";
+import {
+  attachmentItemId,
+  type ChatAttachment,
+  useChatAttachments,
+} from "@/features/chat/components/use-chat-attachments";
 import { useChatMotion } from "@/features/chat/components/use-chat-motion";
 import type { QuestionPromptController } from "@/features/chat/components/use-question-prompt";
 import { VoiceAgentAvatar } from "@/features/chat/components/voice-call-bar";
@@ -78,9 +82,16 @@ import { END_X } from "@/shared/lib/text-direction";
 import { useAppActive } from "@/shared/lib/use-app-active";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import { useReducedTransparency } from "@/shared/lib/use-reduced-transparency";
+import { AttachmentList } from "../model/attachment-list";
 import { mentionDraft } from "../model/chat-mentions";
 import type { ChatTarget, HostedChatParts } from "../model/chat-target";
-import { getComposerDraft, useComposerDraft } from "../model/composer-drafts";
+import {
+  appendComposerDraft,
+  getComposerDraft,
+  keepDraftsUntil,
+  useComposerDraft,
+  useDraftAttachments,
+} from "../model/composer-drafts";
 import {
   deleteComposerFiles,
   takeComposerFocus,
@@ -350,12 +361,14 @@ export function ChatView({
   );
   const [sharedDraft, setSharedDraft] = useComposerDraft(draftChat);
   const editedMessages = useRef(new Set<string>());
+  const editChanged = useRef(false);
   const [editDraft, setEditDraft] = useState<string | null>(null);
   const draftBeforeEdit = useRef("");
   const draft = editDraft ?? sharedDraft;
   const setDraft = useCallback(
     (value: SetStateAction<string>) => {
       if (!editedMessages.current.size) return setSharedDraft(value);
+      editChanged.current = true;
       setEditDraft((current) => (typeof value === "function" ? value(current ?? "") : value));
     },
     [setSharedDraft],
@@ -381,7 +394,17 @@ export function ChatView({
   const queryClient = useQueryClient();
   const [skillPickerVersion, setSkillPickerVersion] = useState(0);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
-  const composerAttachments = useChatAttachments([], undefined, () => workspace().attachmentSupport(target.serverId));
+  const draftAttachments = useDraftAttachments(draftChat);
+  // The files of a change of an unsent message. The outbox keeps that message until the change goes out.
+  const editAttachments = useRef<{
+    list: AttachmentList;
+    draftIds: ReadonlySet<string>;
+    shown: readonly ChatAttachment[];
+  } | null>(null);
+  const [editList, setEditList] = useState<AttachmentList | null>(null);
+  const composerAttachments = useChatAttachments(editList ?? draftAttachments, undefined, () =>
+    workspace().attachmentSupport(target.serverId),
+  );
   const attachments = composerAttachments;
   const [messageAliases, setMessageAliases] = useState<ReadonlyMap<string, string>>(new Map());
   const hostMessageIds = useMemo(
@@ -691,6 +714,7 @@ export function ChatView({
     deliveries: queue?.deliveries ?? NO_DELIVERIES,
     outboxMessages,
     send: (text) => (writable ? deliver(text, null, []) : null),
+    keep: (text) => appendComposerDraft(draftChat, text),
   });
   const usesGptLive = gptLive.open || (gptLive.available && !phoneLive.open);
   const live = usesGptLive ? gptLive : phoneLive;
@@ -937,6 +961,7 @@ export function ChatView({
     setDraft("");
     const submittedReply = replyTarget;
     setReplyTarget(null);
+    attachments.clear();
     const replaces = takeEditedMessages();
     if (selection && body && files.length === 0) {
       deliver(
@@ -948,16 +973,19 @@ export function ChatView({
     } else {
       deliver(body, submittedReply ? hostMessageId(submittedReply.id) : null, files, replaces);
     }
-    attachments.clear();
   }
 
   function takeEditedMessages(): string[] {
     const ids = [...editedMessages.current];
     if (!ids.length) return ids;
     editedMessages.current.clear();
+    editChanged.current = false;
     setEditDraft(null);
     const before = draftBeforeEdit.current;
     setSharedDraft((current) => (current === before ? "" : current));
+    if (editAttachments.current) draftAttachments.remove(editAttachments.current.draftIds);
+    editAttachments.current = null;
+    setEditList(null);
     return ids;
   }
 
@@ -974,7 +1002,17 @@ export function ChatView({
     Keyboard.dismiss();
     void haptics.impact();
     setShowStarter(false);
-    return outbox.add(
+    return addToOutbox(text, replyToMessageId, files, replaces);
+  }
+
+  function addToOutbox(
+    text: string,
+    replyToMessageId: string | null,
+    files: readonly ChatAttachment[],
+    replaces: readonly string[],
+    held = false,
+  ): OutboxMessage {
+    const message = outbox.add(
       target.kind === "agent"
         ? { kind: "agent", serverId: target.serverId, agentId: target.id }
         : {
@@ -988,8 +1026,23 @@ export function ChatView({
           },
       { text, replyToMessageId, files },
       replaces,
+      held,
     );
+    keepDraftsUntil(outbox.whenSaved(message.clientMessageId));
+    return message;
   }
+
+  // The chat closes during a change of an unsent message: the change stays in the outbox, and does not go out by itself.
+  const keepChangedEdit = useRef(() => {});
+  keepChangedEdit.current = () => {
+    const edit = editAttachments.current;
+    if (!edit || !editedMessages.current.size) return;
+    const body = draft.trim();
+    const files = edit.list.get();
+    if ((!editChanged.current && files === edit.shown) || (!body && !files.length)) return;
+    const reply = replyTarget ? hostMessageId(replyTarget.id) : null;
+    addToOutbox(body, reply, files, takeEditedMessages(), true);
+  };
 
   function sendSelectionAction(instruction: string): void {
     if (!canSend || !selection) return;
@@ -1002,6 +1055,7 @@ export function ChatView({
     const edited = editedMessages.current;
     return () => {
       mounted.current = false;
+      keepChangedEdit.current();
       outbox.stopEditing(edited);
       edited.clear();
     };
@@ -1037,7 +1091,16 @@ export function ChatView({
       (message): message is ChatBubbleMessage => message.kind === "message" && message.id === replyToMessageId,
     );
     if (reply) setReplyTarget((current) => current ?? reply);
-    if (files.length) attachments.restore(files);
+    if (!editAttachments.current) {
+      const items = draftAttachments.get();
+      const list = new AttachmentList(items);
+      editAttachments.current = { list, draftIds: new Set(items.map((item) => item.id)), shown: items };
+      setEditList(list);
+    }
+    const edit = editAttachments.current;
+    const unchanged = edit.list.get() === edit.shown;
+    edit.list.set([...edit.list.get(), ...files.map((file) => ({ ...file, id: attachmentItemId() }))]);
+    if (unchanged) edit.shown = edit.list.get();
     setSendRetryVersion((version) => version + 1);
   };
   const cancelSend = useRef(motion.cancelSend);

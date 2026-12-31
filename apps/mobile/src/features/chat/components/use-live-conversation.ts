@@ -61,6 +61,8 @@ interface LiveConversationInput {
   deliveries: readonly Pick<QueueDelivery, "messageId" | "turnId">[];
   outboxMessages: readonly OutboxMessage[];
   send: (text: string) => OutboxMessage | null;
+  /** Puts words that did not go out in the composer. */
+  keep: (text: string) => void;
 }
 
 interface LiveConversationState {
@@ -273,6 +275,7 @@ function createController({
     }
     const message = input().send(text);
     if (!message) {
+      input().keep(text);
       listen();
       update({ caption: text, error: currentText().t("mobile.chat.liveVoice.notSent") });
       return;
@@ -471,6 +474,9 @@ function createController({
   function connection(online: boolean): void {
     if (!open || exiting) return;
     if (!online && phase !== "offline") {
+      const words = phase === "listening" || phase === "sending" ? heard.trim() : "";
+      heard = "";
+      if (words) input().keep(words);
       drop();
       dictation()?.cancel();
       setPhase("offline");

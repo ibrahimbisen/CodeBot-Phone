@@ -12,14 +12,15 @@ import { MOBILE_ATTACHMENT_BYTES, type RemoteFileUpload } from "@codebot/team-cl
 import { CodedError } from "expo";
 import * as Crypto from "expo-crypto";
 import * as DocumentPicker from "expo-document-picker";
-import { Directory, File, Paths } from "expo-file-system";
+import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { haptics } from "@/shared/lib/haptics";
-import { isAndroid } from "@/shared/lib/platform";
 import { readFileBase64 } from "@/shared/lib/read-file-base64";
 import { useText } from "@/shared/lib/text";
+import { AttachmentList } from "../model/attachment-list";
+import { deleteCopy, keepLargeFile, keepSharedImage } from "../model/composer-file-copies";
 import { type ImageDimensions, imageDimensions } from "../model/image-dimensions";
 import { fileLimitText } from "../model/large-files";
 import { smallerPhoto } from "../model/smaller-photo";
@@ -41,61 +42,13 @@ export interface ChatAttachment extends RemoteFileUpload {
 
 export const LARGE_TEXT_LENGTH = 4_000;
 
-let sharedImagesCleared = false;
-
-function deleteCopy(uri: string) {
-  try {
-    new File(uri).delete();
-  } catch {}
-}
-
-async function keepSharedImage(file: RemoteFileUpload): Promise<string | undefined> {
-  if (!isAndroid || !file.mimeType.startsWith("image/")) return undefined;
-  const folder = new Directory(Paths.cache, "composer-images");
-  if (!sharedImagesCleared) {
-    sharedImagesCleared = true;
-    try {
-      if (folder.exists) folder.delete();
-    } catch {}
-  }
-  try {
-    folder.create({ intermediates: true, idempotent: true });
-    const extension =
-      file.name
-        .split(".")
-        .at(-1)
-        ?.replace(/[^a-zA-Z0-9]/gu, "") || "img";
-    const copy = new File(folder, `${Crypto.randomUUID()}.${extension}`);
-    await copy.write(file.base64, { encoding: "base64" });
-    return copy.uri;
-  } catch {
-    return undefined;
-  }
-}
-
-let largeFilesCleared = false;
-
-async function keepLargeFile(uri: string, name: string): Promise<string> {
-  const folder = new Directory(Paths.cache, "composer-files");
-  if (!largeFilesCleared) {
-    largeFilesCleared = true;
-    try {
-      if (folder.exists) folder.delete();
-    } catch {}
-  }
-  folder.create({ intermediates: true, idempotent: true });
-  const extension =
-    name
-      .split(".")
-      .at(-1)
-      ?.replace(/[^a-zA-Z0-9]/gu, "") || "bin";
-  const copy = new File(folder, `${Crypto.randomUUID()}.${extension}`);
-  await new File(uri).copy(copy);
-  return copy.uri;
+/** Unique, also after the app started again: the ID of a repeated send depends on the files. */
+export function attachmentItemId(): string {
+  return `mobile-draft-attachment-${Crypto.randomUUID()}`;
 }
 
 export function useChatAttachments(
-  initialItems: ChatAttachment[] = [],
+  source: ChatAttachment[] | AttachmentList = [],
   persist?: (items: ChatAttachment[]) => Promise<void>,
   support?: () => AttachmentSupport,
 ) {
@@ -105,10 +58,13 @@ export function useChatAttachments(
     new Error(t("mobile.chat.attachment.tooLarge", { name, limit: fileLimitText(text, bytes) }));
   const limitMessage = () => t("mobile.chat.attachment.limit", { limit: INPUT_LIMITS.attachments });
   const [menuAnchor, setMenuAnchor] = useState<ChatAttachmentAnchor | null>(null);
-  const [items, setItems] = useState<ChatAttachment[]>(initialItems);
-  const itemsRef = useRef<ChatAttachment[]>(initialItems);
+  const [ownList] = useState(() => new AttachmentList(source instanceof AttachmentList ? [] : source));
+  const list = source instanceof AttachmentList ? source : ownList;
+  const items = useSyncExternalStore(list.subscribe, list.get);
+  const loading = useSyncExternalStore(list.subscribe, list.isLoading);
   const preparingCount = useRef(0);
-  const [preparing, setPreparing] = useState(false);
+  const [working, setPreparing] = useState(false);
+  const preparing = working || loading;
   function beginPreparing() {
     preparingCount.current += 1;
     if (preparingCount.current === 1) setPreparing(true);
@@ -116,11 +72,6 @@ export function useChatAttachments(
   function endPreparing() {
     preparingCount.current = Math.max(0, preparingCount.current - 1);
     if (preparingCount.current === 0) setPreparing(false);
-  }
-  const sequence = useRef(initialItems.reduce((max, item) => Math.max(max, Number(item.id.split("-").at(-1)) || 0), 0));
-  function replace(next: ChatAttachment[]) {
-    itemsRef.current = next;
-    setItems(next);
   }
   async function persistItems(next: ChatAttachment[]) {
     if (persist) {
@@ -131,7 +82,7 @@ export function useChatAttachments(
         endPreparing();
       }
     }
-    replace(next);
+    list.set(next);
   }
   function assertSupported(name: string) {
     if (!support) {
@@ -152,7 +103,7 @@ export function useChatAttachments(
     if (input.file) {
       if (input.file.size > TEAM_PROTOCOL_V2_MAX_FILE_BYTES)
         throw tooLarge(input.name, TEAM_PROTOCOL_V2_MAX_FILE_BYTES);
-      return { ...input, size: input.file.size, id: `mobile-draft-attachment-${++sequence.current}` };
+      return { ...input, size: input.file.size, id: attachmentItemId() };
     }
     if (input.base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/u.test(input.base64))
       throw new Error(t("mobile.chat.attachment.damaged"));
@@ -164,14 +115,14 @@ export function useChatAttachments(
     return {
       ...input,
       size,
-      id: `mobile-draft-attachment-${++sequence.current}`,
+      id: attachmentItemId(),
       ...(dimensions ? { dimensions } : {}),
     };
   }
   function add(input: RemoteFileUpload & { uri?: string }) {
-    if (itemsRef.current.length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
+    if (list.get().length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
     const item = prepare(input);
-    const saved = persistItems([...itemsRef.current, item]);
+    const saved = persistItems([...list.get(), item]);
     return saved;
   }
   async function readFile(uri: string, name: string): Promise<RemoteFileUpload & { uri: string }> {
@@ -190,11 +141,11 @@ export function useChatAttachments(
     return { name: safeName, mimeType, base64, uri };
   }
   async function addFile(uri: string, name: string) {
-    if (itemsRef.current.length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
+    if (list.get().length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
     await add(await readFile(uri, name));
   }
   async function addPhotoFile(uri: string, name: string) {
-    if (itemsRef.current.length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
+    if (list.get().length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
     const photo = await smallerPhoto(uri, name);
     await addFile(photo.uri, photo.name);
   }
@@ -219,7 +170,7 @@ export function useChatAttachments(
     return !accepted || accepted.media || accepted.mp4 || accepted.anyFile ? ["images", "videos"] : ["images"];
   }
   async function replaceItem(id: string) {
-    const current = itemsRef.current.find((item) => item.id === id);
+    const current = list.get().find((item) => item.id === id);
     if (!current) return;
     let picked: { uri: string; name: string } | null = null;
     if (current.mimeType.startsWith("image/") && current.mimeType !== "image/svg+xml") {
@@ -239,7 +190,7 @@ export function useChatAttachments(
       return;
     }
     const item = prepare(await readFile(picked.uri, picked.name));
-    const next = itemsRef.current.map((candidate) => (candidate.id === id ? item : candidate));
+    const next = list.get().map((candidate) => (candidate.id === id ? item : candidate));
     if (!next.includes(item)) return;
     await persistItems(next);
   }
@@ -249,7 +200,7 @@ export function useChatAttachments(
   }
   async function requestCamera(): Promise<boolean> {
     try {
-      if (itemsRef.current.length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
+      if (list.get().length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
       if (!(await ImagePicker.requestCameraPermissionsAsync()).granted)
         throw new Error(t("mobile.chat.attachment.cameraPermission"));
     } catch (error) {
@@ -268,13 +219,13 @@ export function useChatAttachments(
     if (!result.canceled) for (const asset of result.assets) await addPhotoFile(asset.uri, photoName(asset));
   }
   async function choosePhotos() {
-    if (itemsRef.current.length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
+    if (list.get().length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
     const result = await pickFromLibrary({
       mediaTypes: libraryMediaTypes(),
       allowsMultipleSelection: true,
       quality: 1,
       preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-      selectionLimit: INPUT_LIMITS.attachments - itemsRef.current.length,
+      selectionLimit: INPUT_LIMITS.attachments - list.get().length,
     });
     if (!result.canceled)
       for (const asset of result.assets)
@@ -305,7 +256,7 @@ export function useChatAttachments(
   ): Promise<{ items: readonly ChatAttachment[]; refused: boolean }> {
     const large = text.length > LARGE_TEXT_LENGTH;
     if (text && !large) onText(text);
-    if (!large && files.length === 0) return { items: itemsRef.current, refused: false };
+    if (!large && files.length === 0) return { items: list.get(), refused: false };
     const failures: unknown[] = [];
     beginPreparing();
     try {
@@ -322,7 +273,7 @@ export function useChatAttachments(
       }
       for (const file of files) {
         try {
-          if (itemsRef.current.length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
+          if (list.get().length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
           const photo = await smallerPhoto(file.uri, file.name);
           const read = await readFile(photo.uri, photo.name)
             .then(async ({ uri, ...rest }) => {
@@ -347,7 +298,7 @@ export function useChatAttachments(
       endPreparing();
     }
     if (failures.length > 0) reportFailures(failures);
-    return { items: itemsRef.current, refused: failures.length > 0 };
+    return { items: list.get(), refused: failures.length > 0 };
   }
   const busyRef = useRef(false);
   function report(operation: () => Promise<void>) {
@@ -373,14 +324,9 @@ export function useChatAttachments(
     pasteText,
     addShared,
     remove: (id: string) => {
-      void report(() => persistItems(itemsRef.current.filter((item) => item.id !== id)));
+      void report(() => persistItems(list.get().filter((item) => item.id !== id)));
     },
-    clear: () => replace([]),
-    restore: (files: readonly ChatAttachment[]) =>
-      replace([
-        ...itemsRef.current,
-        ...files.map((file) => ({ ...file, id: `mobile-draft-attachment-${++sequence.current}` })),
-      ]),
+    clear: () => list.set([]),
   };
   const latestActions = useRef(actions);
   latestActions.current = actions;
@@ -398,7 +344,6 @@ export function useChatAttachments(
       latestActions.current.addShared(text, files, onText),
     remove: (id: string) => latestActions.current.remove(id),
     clear: () => latestActions.current.clear(),
-    restore: (files: readonly ChatAttachment[]) => latestActions.current.restore(files),
   }));
   return useMemo(
     () => ({ items, preparing, menuAnchor, menuOpen: menuAnchor !== null, ...stableActions }),

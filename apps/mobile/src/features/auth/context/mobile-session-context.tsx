@@ -22,7 +22,7 @@ import {
   updateMobileProfile,
   validateMobileSession,
 } from "@/features/auth/api/mobile-auth";
-import { deleteComposerDrafts } from "@/features/chat/model/composer-drafts";
+import { deleteComposerDrafts, openComposerDrafts } from "@/features/chat/model/composer-drafts";
 import { deleteLocationAlwaysAllowed } from "@/features/chat/model/location-always-allowed";
 import { deleteSideQuestions } from "@/features/chat/model/side-questions";
 import { deleteAgentBackdrops } from "@/features/settings/model/chat-backdrop";
@@ -70,9 +70,9 @@ export function MobileSessionProvider({ children }: PropsWithChildren) {
     if (sessionRef.current?.sessionToken !== session?.sessionToken || sessionRef.current?.apiUrl !== session?.apiUrl) {
       sessionScope.current += 1;
       queryClient.removeQueries({ queryKey: queryKeys.accountSessions() });
-      deleteComposerDrafts();
       deleteSideQuestions();
     }
+    openComposerDrafts(session ? `${session.apiUrl}:${session.user.id}` : null);
     if (sessionRef.current && !session) deletePhoneCopy();
     sessionRef.current = session;
     setSessionState(session);
@@ -150,7 +150,9 @@ export function MobileSessionProvider({ children }: PropsWithChildren) {
     if (!current) return;
     await logoutMobileSession(current);
     deleteAgentAvatars();
-    if (sessionRef.current && sameCredential(sessionRef.current, current)) setCurrentSession(null);
+    if (!sessionRef.current || !sameCredential(sessionRef.current, current)) return;
+    deleteComposerDrafts();
+    setCurrentSession(null);
   }, [setCurrentSession]);
 
   const updateProfile = useCallback(
