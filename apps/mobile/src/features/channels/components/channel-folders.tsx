@@ -16,6 +16,7 @@ import { useState } from "react";
 import { Alert, View } from "react-native";
 import {
   alertFolderFailure,
+  canChooseHostFolder,
   FolderBrowserListing,
   FolderRowAction,
   useTypedHostFolder,
@@ -216,7 +217,7 @@ export function ChannelFolderBrowser({ channel, available }: { channel: ChannelF
   });
   const [saving, setSaving] = useState(false);
   const typed = useTypedHostFolder(query);
-  const moving = query.isPlaceholderData;
+  const canChoose = canChooseHostFolder(query, typed);
 
   function go(next: string) {
     router.setParams<"/channel-info/[channelId]/folder-browser">({ path: next });
@@ -224,7 +225,7 @@ export function ChannelFolderBrowser({ channel, available }: { channel: ChannelF
 
   async function choose(): Promise<void> {
     const target = typed.target;
-    if (!target || moving || saving) return;
+    if (!target || !canChoose || saving) return;
     setSaving(true);
     try {
       const change = await addChannelFolder({ channelId: channel.channelId, path: target }, channel.serverId);
@@ -253,7 +254,7 @@ export function ChannelFolderBrowser({ channel, available }: { channel: ChannelF
     <>
       <SheetSaveAction
         dirty
-        canSave={Boolean(typed.target) && !moving}
+        canSave={canChoose}
         pending={saving}
         label={t("mobile.agent.folders.addHere")}
         onSave={() => void choose()}

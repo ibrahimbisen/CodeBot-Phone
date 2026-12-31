@@ -413,7 +413,7 @@ export function AgentFolderBrowser({ agent, available }: { agent: MobileAgent; a
   });
   const [saving, setSaving] = useState(false);
   const typed = useTypedHostFolder(query);
-  const moving = query.isPlaceholderData;
+  const canChoose = canChooseHostFolder(query, typed);
 
   function go(next: string) {
     router.setParams<"/agent-info/[agentId]/folder-browser">({ path: next });
@@ -421,7 +421,7 @@ export function AgentFolderBrowser({ agent, available }: { agent: MobileAgent; a
 
   async function choose(): Promise<void> {
     const target = typed.target;
-    if (!target || moving || saving) return;
+    if (!target || !canChoose || saving) return;
     setSaving(true);
     try {
       let list: AgentFolderList;
@@ -469,7 +469,7 @@ export function AgentFolderBrowser({ agent, available }: { agent: MobileAgent; a
     <>
       <SheetSaveAction
         dirty
-        canSave={Boolean(typed.target) && !moving}
+        canSave={canChoose}
         pending={saving}
         label={t(
           mode === "exclude"
@@ -489,6 +489,8 @@ export interface TypedHostFolder {
   text: string;
   setText: (text: string) => void;
   target: string | null;
+  /** The user wrote another path than the folder that loaded. */
+  edited: boolean;
 }
 
 export function useTypedHostFolder(query: UseQueryResult<AgentFolderBrowse>): TypedHostFolder {
@@ -499,7 +501,18 @@ export function useTypedHostFolder(query: UseQueryResult<AgentFolderBrowse>): Ty
     setLoaded({ path: query.data.path, home: query.data.home });
     setText(query.data.path);
   }, [query.data, query.isPlaceholderData]);
-  return { text, setText, target: loaded ? (typedHostFolder(text, loaded) ?? loaded.path) : null };
+  return {
+    text,
+    setText,
+    edited: loaded !== null && text !== loaded.path,
+    target: loaded ? (typedHostFolder(text, loaded) ?? loaded.path) : null,
+  };
+}
+
+/** False when the folder that the user opened did not load: the path field still has the folder before it. */
+export function canChooseHostFolder(query: UseQueryResult<AgentFolderBrowse>, typed: TypedHostFolder): boolean {
+  if (!typed.target || query.isPlaceholderData) return false;
+  return !query.isError || query.data !== undefined || typed.edited;
 }
 
 export function FolderBrowserListing({
