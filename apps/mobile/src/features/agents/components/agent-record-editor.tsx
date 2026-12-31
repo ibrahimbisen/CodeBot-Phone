@@ -311,7 +311,7 @@ function webhookTriggerInput(trigger: WebhookTriggerFields): EventRoutineTrigger
 
 export function RoutineEditor({
   agent,
-  routine,
+  routine: loadedRoutine,
   available,
   port,
 }: {
@@ -341,6 +341,9 @@ export function RoutineEditor({
   const [created, setCreated] = useState<WebhookRoutine | null>(null);
   const keepOpen = useRef(false);
   const eventOwner = { kind: port ? "channel" : "agent", id: agent.id } as const;
+  // The saved routine shows until the list loads again: a save sends the whole routine, so old values would go back.
+  const [written, setWritten] = useState<{ over: RoutineRecord; routine: RoutineRecord } | null>(null);
+  const routine = loadedRoutine && written?.over === loadedRoutine ? written.routine : loadedRoutine;
   const agentName = agent.name;
   const webhookRoutine = isWebhookRoutine(routine) ? routine : undefined;
   useEffect(() => {
@@ -474,7 +477,7 @@ export function RoutineEditor({
         owner: eventOwner,
         name: name.trim(),
         instruction: instruction.trim(),
-        active: reopens || (routine?.active ?? true),
+        active: reopens || (activeOverride ?? routine?.active ?? true),
         timezone,
         trigger:
           trigger === "webhook"
@@ -484,6 +487,7 @@ export function RoutineEditor({
         ...(missedRuns && trigger === "schedule" && (!routine || missedPolicyChanged) ? { missedPolicy } : {}),
       };
       const result = await workspace.saveEventRoutine(input, agent.serverId);
+      if (loadedRoutine) setWritten({ over: loadedRoutine, routine: result.routine });
       if (result.secret || result.routine.trigger.kind === "schedule") setSecret(result.secret);
       if (!routine && isWebhookRoutine(result.routine)) {
         keepOpen.current = true;
@@ -681,7 +685,9 @@ export function RoutineEditor({
       ) : null}
       <SheetSaveAction
         dirty={dirty}
-        canSave={!disabled && Boolean(name.trim() && instruction.trim() && timezone.trim()) && validTrigger}
+        canSave={
+          !disabled && !toggle.pending && Boolean(name.trim() && instruction.trim() && timezone.trim()) && validTrigger
+        }
         pending={action.pending}
         onSave={() =>
           void action.run(save, () => {
