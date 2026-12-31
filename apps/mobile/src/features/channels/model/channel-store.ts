@@ -293,8 +293,12 @@ export class MobileChannelStore {
   }
   changed(serverId: string, channelId: string) {
     const entry = this.entry(serverId);
-    if (!this.active || !entry.state.supported) return;
+    if (!entry.state.supported) return;
     if (entry.observed.has(channelId)) entry.readChannels.add(channelId);
+    if (!this.active) {
+      entry.changeMissed = true;
+      return;
+    }
     if (entry.changeTimer) return;
     const wait = entry.changeReadAt + CHANGE_READ_INTERVAL_MS - Date.now();
     if (wait <= 0) {
