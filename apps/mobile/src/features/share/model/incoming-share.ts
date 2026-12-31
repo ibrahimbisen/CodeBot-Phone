@@ -111,10 +111,28 @@ async function sharedFile(file: File, name: string, folder: Directory): Promise<
   }
 }
 
-async function moveInto(folder: Directory, source: { uri: string; name: string }): Promise<SharedFile> {
+/** A folder for one file: two shared files can have the same name. */
+function itemFolder(folder: Directory): Directory {
+  const own = new Directory(folder, Crypto.randomUUID());
+  own.create({ intermediates: true });
+  return own;
+}
+
+/** The share extension also puts each copy in its own folder. It has no file after the copy moved. */
+function removeEmptyItemFolder(uri: string): void {
+  if (isAndroid || !/\/share-items\/[^/]+\/[^/]+$/u.test(uri)) return;
+  try {
+    const folder = new Directory(uri.slice(0, uri.lastIndexOf("/")));
+    if (folder.exists && folder.list().length === 0) folder.delete();
+  } catch {}
+}
+
+async function moveInto(share: Directory, source: { uri: string; name: string }): Promise<SharedFile> {
   const name = source.name.replace(/[/\\]/gu, "_") || "shared-file";
+  const folder = itemFolder(share);
   const file = new File(source.uri);
   await file.move(new File(folder, name), { overwrite: true });
+  removeEmptyItemFolder(source.uri);
   return sharedFile(file, name, folder);
 }
 
@@ -143,7 +161,8 @@ async function linkedImages(payloads: SharePayload[]): Promise<LinkedImage[]> {
   });
 }
 
-async function download(folder: Directory, image: LinkedImage): Promise<SharedFile> {
+async function download(share: Directory, image: LinkedImage): Promise<SharedFile> {
+  const folder = itemFolder(share);
   const controller = new AbortController();
   const file = await File.downloadFileAsync(image.uri, new File(folder, image.name), {
     idempotent: true,
@@ -199,6 +218,7 @@ export function discardWaitingShare(): void {
     try {
       new File(payload.value).delete();
     } catch {}
+    removeEmptyItemFolder(payload.value);
   }
 }
 

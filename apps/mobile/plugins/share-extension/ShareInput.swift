@@ -13,7 +13,11 @@ enum ShareInput {
     var results: [SharePayload] = []
     for item in items {
       for provider in item.attachments ?? [] {
-        if let payload = await parse(provider, appGroupId: appGroupId) { results.append(payload) }
+        if let payload = await parse(provider, appGroupId: appGroupId) {
+          results.append(payload)
+        } else if let missing = missingFile(provider, appGroupId: appGroupId) {
+          results.append(missing)
+        }
       }
     }
     return results
@@ -48,10 +52,31 @@ enum ShareInput {
     return nil
   }
 
+  /// A file payload without a file, for an item that did not load. `ShareContent.prepare` then gives the share
+  /// to the app, and the app names the file that it cannot add. Without it, the item would be left out silently.
+  private static func missingFile(_ provider: NSItemProvider, appGroupId: String) -> SharePayload? {
+    guard
+      let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupId)
+    else { return nil }
+    let suggested = (provider.suggestedName ?? "").replacingOccurrences(of: "/", with: "_")
+    let name = suggested.isEmpty ? "shared-file" : suggested
+    let url = container.appendingPathComponent(ShareContent.itemsFolder, isDirectory: true)
+      .appendingPathComponent(UUID().uuidString, isDirectory: true)
+      .appendingPathComponent(name)
+    return SharePayload(
+      type: .file,
+      value: url.absoluteString,
+      mimeType: "application/octet-stream",
+      metadata: ShareMetadata(originalName: name, size: nil)
+    )
+  }
+
   private static func text(_ provider: NSItemProvider) async -> SharePayload? {
     await withCheckedContinuation { continuation in
       provider.loadItem(forTypeIdentifier: UTType.text.identifier, options: nil) { item, _ in
-        guard let text = item as? String else { return continuation.resume(returning: nil) }
+        let shared = (item as? String) ?? (item as? NSAttributedString)?.string
+          ?? (item as? Data).flatMap { String(data: $0, encoding: .utf8) }
+        guard let text = shared else { return continuation.resume(returning: nil) }
         continuation.resume(returning: SharePayload(type: .text, value: text, mimeType: "text/plain", metadata: nil))
       }
     }
@@ -98,13 +123,15 @@ enum ShareInput {
     }
   }
 
-  /// The folder of the shared copies. A shared file keeps its name, so it must not go in the App Group
-  /// root, where it could take the place of the app's own data, such as `share-extension.json`.
+  /// A new folder for one shared copy. A shared file keeps its name, so two files with the same name must
+  /// not share a folder. The folder is not in the App Group root, where the file could take the place of
+  /// the app's own data, such as `share-extension.json`.
   private static func itemFolder(appGroupId: String) -> URL? {
     guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupId) else {
       return nil
     }
-    let folder = container.appendingPathComponent("share-items", isDirectory: true)
+    let folder = container.appendingPathComponent(ShareContent.itemsFolder, isDirectory: true)
+      .appendingPathComponent(UUID().uuidString, isDirectory: true)
     guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else {
       return nil
     }
@@ -116,11 +143,9 @@ enum ShareInput {
     let name = url.lastPathComponent.isEmpty ? UUID().uuidString : url.lastPathComponent
     let destination = folder.appendingPathComponent(name)
     do {
-      if FileManager.default.fileExists(atPath: destination.path) {
-        try FileManager.default.removeItem(at: destination)
-      }
       try FileManager.default.copyItem(at: url, to: destination)
     } catch {
+      ShareContent.removeFiles([destination])
       return nil
     }
     let size = try? FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? Int
@@ -141,6 +166,7 @@ enum ShareInput {
     do {
       try data.write(to: destination)
     } catch {
+      ShareContent.removeFiles([destination])
       return nil
     }
     return SharePayload(
@@ -154,6 +180,8 @@ enum ShareInput {
 
 /// The share as the extension sends it, with the limits of the app (`share-screen.tsx`, `incoming-share.ts`).
 struct ShareContent {
+  /// The folder of the shared copies in the App Group.
+  static let itemsFolder = "share-items"
   /// The limits of one message (`packages/contracts/src/input-limits.ts`, `MOBILE_ATTACHMENT_BYTES`).
   static let maxFiles = 10
   static let maxFileBytes = 10 * 1024 * 1024
@@ -215,8 +243,16 @@ struct ShareContent {
     return ShareContent(text: text, files: files, madeFiles: madeFiles)
   }
 
+  /// Also removes the folder of a shared copy when no file is left in it.
   static func removeFiles(_ urls: [URL]) {
-    for url in urls { try? FileManager.default.removeItem(at: url) }
+    for url in urls {
+      try? FileManager.default.removeItem(at: url)
+      let folder = url.deletingLastPathComponent()
+      guard folder.deletingLastPathComponent().lastPathComponent == itemsFolder,
+        let left = try? FileManager.default.contentsOfDirectory(atPath: folder.path), left.isEmpty
+      else { continue }
+      try? FileManager.default.removeItem(at: folder)
+    }
   }
 
   /// The App Group copies of the payloads. The app removes them itself when it takes the share.
