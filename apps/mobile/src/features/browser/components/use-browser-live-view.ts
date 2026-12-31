@@ -137,7 +137,10 @@ export function useBrowserLiveView(
           reject(new Error("The live view is not connected."));
           return;
         }
-        const timer = setTimeout(() => reject(new Error("The host did not answer.")), SELECTION_TIMEOUT_MS);
+        const timer = setTimeout(() => {
+          selections.current = selections.current.filter((waiting) => waiting !== answer);
+          reject(new Error("The host did not answer."));
+        }, SELECTION_TIMEOUT_MS);
         const answer = (text: string | null) => {
           clearTimeout(timer);
           resolve(text);
