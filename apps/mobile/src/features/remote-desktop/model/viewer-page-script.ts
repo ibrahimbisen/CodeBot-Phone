@@ -160,7 +160,7 @@ window.__codebotRemote = {
     for (const character of Array.from(String(value))) {
       const known = KEYS[character];
       if (known) { flush(); tap(known[0], character, known[1]); }
-      else if (character.length === 1) { text += character; if (text.length >= 64) flush(); }
+      else { text += character; if (text.length >= 64) flush(); }
     }
     flush();
   },

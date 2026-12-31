@@ -46,6 +46,7 @@ import { isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
+import { useBlurOnKeyboardHide } from "@/shared/lib/use-blur-on-keyboard-hide";
 import { useCloseScreen } from "@/shared/lib/use-close-screen";
 import { useLiquidGlass } from "@/shared/lib/use-liquid-glass";
 import { BrowserHttpSignInCard } from "../components/browser-http-sign-in-card";
@@ -177,6 +178,7 @@ function BrowserView({
   const [mode, setMode] = useState<LiveViewMode>(rememberedMode);
   const stage = useRef<BrowserLiveStageHandle>(null);
   const keyboardField = useRef<TextInputInstance>(null);
+  useBlurOnKeyboardHide(keyboardField);
   const typed = useRef("");
   const [keyboardShown, setKeyboardShown] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -235,6 +237,11 @@ function BrowserView({
       return;
     }
     sendKeys(support.clipboard ? [pasteInput(text)] : typedTextInputs(text.slice(0, TYPED_PASTE_MAX_LENGTH)));
+    if (!support.clipboard && text.length > TYPED_PASTE_MAX_LENGTH) {
+      void haptics.notification("warning");
+      setNotice(t("mobile.browser.notice.pasteCut", { count: TYPED_PASTE_MAX_LENGTH }));
+      return;
+    }
     void haptics.notification("success");
   };
 

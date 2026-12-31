@@ -42,6 +42,7 @@ import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { useAppActive } from "@/shared/lib/use-app-active";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
+import { useBlurOnKeyboardHide } from "@/shared/lib/use-blur-on-keyboard-hide";
 import { useLiquidGlass } from "@/shared/lib/use-liquid-glass";
 import { menuIcon } from "../model/menu-icons";
 import {
@@ -133,6 +134,7 @@ export function RemoteDesktopScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const webView = useRef<WebView<object>>(null);
   const keyboardField = useRef<TextInputInstance>(null);
+  useBlurOnKeyboardHide(keyboardField);
   const typed = useRef("");
   const running = useRef<{ proxy: ViewerProxy | null; sessionId: string | null; generation: number }>({
     proxy: null,
@@ -164,6 +166,8 @@ export function RemoteDesktopScreen() {
 
   const start = useCallback(
     async (unlock: boolean) => {
+      // The new page holds no keys.
+      setModifiers((held) => (held.size ? new Set() : held));
       const stopping = stop();
       const generation = running.current.generation;
       await stopping;
@@ -343,9 +347,16 @@ export function RemoteDesktopScreen() {
       setNotice(t("mobile.server.remoteDesktop.clipboardEmpty"));
       return;
     }
-    call(viewerCall("type", text.slice(0, PASTE_MAX_LENGTH)));
-    void haptics.notification("success");
-    setNotice(t("mobile.server.remoteDesktop.pasted"));
+    releaseModifiers();
+    // The cut must not leave half of an emoji.
+    call(viewerCall("type", text.slice(0, PASTE_MAX_LENGTH).replace(/[\uD800-\uDBFF]$/u, "")));
+    const cut = text.length > PASTE_MAX_LENGTH;
+    void haptics.notification(cut ? "warning" : "success");
+    setNotice(
+      cut
+        ? t("mobile.server.remoteDesktop.pasteCut", { count: PASTE_MAX_LENGTH })
+        : t("mobile.server.remoteDesktop.pasted"),
+    );
   };
   const goBack = () => {
     void haptics.impact("soft");
@@ -758,7 +769,11 @@ export function RemoteDesktopScreen() {
         textContentType="none"
         style={{ position: "absolute", left: -100, top: 0, width: 1, height: 1, opacity: 0 }}
         onFocus={() => setKeyboardShown(true)}
-        onBlur={() => setKeyboardShown(false)}
+        onBlur={() => {
+          setKeyboardShown(false);
+          // The buttons that release a held key go away with the keyboard.
+          releaseModifiers();
+        }}
         onChangeText={(text) => {
           type(typed.current, text);
           typed.current = text;
