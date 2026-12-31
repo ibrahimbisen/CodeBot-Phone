@@ -1,6 +1,6 @@
 import { WORKFLOW_PORTS, type WorkflowDetail, type WorkflowNode } from "@codebot/contracts/ipc";
 import { useQueryClient } from "@tanstack/react-query";
-import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { router, Stack, useFocusEffect, useIsFocused, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import Ellipsis from "lucide-react-native/icons/ellipsis";
 import Plus from "lucide-react-native/icons/plus";
@@ -27,7 +27,7 @@ import {
   openStep,
   useWorkflowStepMenu,
 } from "@/features/workflows/model/use-workflow-step-menu";
-import { useWorkflowDetail } from "@/features/workflows/model/use-workflows";
+import { useWorkflowDetail, useWorkflowWaitText } from "@/features/workflows/model/use-workflows";
 import {
   draftChanged,
   draftFrom,
@@ -204,9 +204,10 @@ export function WorkflowEditorScreen() {
   const queryClient = useQueryClient();
   const queryScope = useQueryScope();
   const danger = String(useCSSVariable("--codebot-danger-text"));
+  const waitText = useWorkflowWaitText(serverId);
   const detail = useWorkflowDetail(serverId, workflowId ?? "");
   const draft = useWorkflowDraft((state) => state.draft);
-  const { start, setTitle, graphSaved } = useWorkflowDraft.getState();
+  const { start, setTitle, saved } = useWorkflowDraft.getState();
   const agents = useMobileWorkspaceSelector((current) => current.agents);
   const serverAgents = agents.filter((agent) => agent.serverId === serverId);
   const { createWorkflow, saveWorkflowGraph, renameWorkflow } = useMobileWorkspaceActions();
@@ -239,36 +240,46 @@ export function WorkflowEditorScreen() {
   };
   const { open } = commands;
   const closed = useRef(false);
+  const focused = useIsFocused();
   useEffect(() => {
-    if (!savedId || closed.current) return;
+    if (!savedId || !focused || closed.current) return;
+    const current = useWorkflowDraft.getState().draft;
+    if (current?.workflowId === savedId && draftChanged(current)) {
+      // The user changed a step while the save ran: the change stays here, not saved.
+      setSavedId(null);
+      if (isNew) router.setParams({ workflowId: savedId });
+      return;
+    }
     closed.current = true;
     router.back();
     if (isNew) open(savedId);
-  }, [savedId, isNew, open]);
+  }, [savedId, focused, isNew, open]);
 
   const save = async (base: number) => {
     if (!draft || firstProblem) return;
     setSaving(true);
     setSaveError(null);
     const title = draft.title.trim();
+    const graph = draftGraph(draft);
     try {
       if (!draft.workflowId) {
-        const created = await createWorkflow({ title, graph: draftGraph(draft) }, serverId);
+        const created = await createWorkflow({ title, graph }, serverId);
+        saved(created.summary.id, { revision: created.revision, graph, title });
         finish(created.summary.id);
         return;
       }
       if (draftGraphChanged(draft)) {
-        const result = await saveWorkflowGraph(
-          { workflowId: draft.workflowId, baseRevision: base, graph: draftGraph(draft) },
-          serverId,
-        );
+        const result = await saveWorkflowGraph({ workflowId: draft.workflowId, baseRevision: base, graph }, serverId);
         if (!result.ok) {
           askAboutConflict(result.conflict);
           return;
         }
-        graphSaved(result.revision);
+        saved(draft.workflowId, { revision: result.revision, graph });
       }
-      if (title !== draft.savedTitle) await renameWorkflow({ workflowId: draft.workflowId, title }, serverId);
+      if (title !== draft.savedTitle) {
+        await renameWorkflow({ workflowId: draft.workflowId, title }, serverId);
+        saved(draft.workflowId, { title });
+      }
       finish(draft.workflowId);
     } catch (error) {
       void haptics.notification("error");
@@ -321,9 +332,7 @@ export function WorkflowEditorScreen() {
         {screenTitle}
         {header(false)}
         <SettingsNote>
-          {detail.isError
-            ? errorMessage(detail.error, t("mobile.workflow.detail.loadFailed"))
-            : t("mobile.workflow.list.loading")}
+          {detail.isError ? errorMessage(detail.error, t("mobile.workflow.detail.loadFailed")) : t(waitText)}
         </SettingsNote>
       </SettingsContent>
     );

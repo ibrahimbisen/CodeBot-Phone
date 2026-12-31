@@ -9,7 +9,12 @@ import { WorkflowFlowView } from "@/features/workflows/components/workflow-flow-
 import { WorkflowRunStepRow } from "@/features/workflows/components/workflow-run-step-row";
 import { FlowRowNote } from "@/features/workflows/components/workflow-steps-list";
 import { useWorkflowStepActions } from "@/features/workflows/model/use-workflow-step-actions";
-import { useWorkflowDetail, useWorkflowGitHubHistory, useWorkflowRun } from "@/features/workflows/model/use-workflows";
+import {
+  useWorkflowDetail,
+  useWorkflowGitHubHistory,
+  useWorkflowRun,
+  useWorkflowWaitText,
+} from "@/features/workflows/model/use-workflows";
 import { formatRunDuration } from "@/features/workflows/model/workflow-duration";
 import { useWorkflowEditorView } from "@/features/workflows/model/workflow-editor-view";
 import { flowRows, workflowFlowTree } from "@/features/workflows/model/workflow-flow-tree";
@@ -37,6 +42,7 @@ export function WorkflowRunScreen() {
     workflowId: string;
     runId?: string;
   }>();
+  const waitText = useWorkflowWaitText(serverId);
   const detail = useWorkflowDetail(serverId, workflowId);
   const { run: runDetail, loading, error } = useWorkflowRun(serverId, workflowId, runId);
   const agents = useMobileWorkspaceSelector((current) => current.agents);
@@ -112,7 +118,7 @@ export function WorkflowRunScreen() {
             {error && !loading
               ? errorMessage(error, t("mobile.workflow.run.loadFailed"))
               : loading
-                ? t("mobile.workflow.list.loading")
+                ? t(waitText)
                 : t("mobile.workflow.run.none")}
           </Typography.Paragraph>
         ) : (

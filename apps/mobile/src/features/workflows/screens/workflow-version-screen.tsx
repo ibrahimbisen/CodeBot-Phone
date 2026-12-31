@@ -11,6 +11,7 @@ import {
   useWorkflowDetail,
   useWorkflowVersionGraph,
   useWorkflowVersions,
+  useWorkflowWaitText,
 } from "@/features/workflows/model/use-workflows";
 import { VERSION_KIND_LABEL } from "@/features/workflows/model/workflow-steps";
 import {
@@ -33,6 +34,7 @@ export function WorkflowVersionScreen() {
   }>();
   const queryClient = useQueryClient();
   const queryScope = useQueryScope();
+  const waitText = useWorkflowWaitText(serverId);
   const detail = useWorkflowDetail(serverId, workflowId);
   const versions = useWorkflowVersions(serverId, workflowId);
   const graph = useWorkflowVersionGraph(serverId, workflowId, versionId);
@@ -98,9 +100,7 @@ export function WorkflowVersionScreen() {
         </>
       ) : (
         <Typography.Paragraph className="px-1 text-text-secondary" style={typeScale.preview}>
-          {graph.isError
-            ? errorMessage(graph.error, t("mobile.workflow.version.loadFailed"))
-            : t("mobile.workflow.list.loading")}
+          {graph.isError ? errorMessage(graph.error, t("mobile.workflow.version.loadFailed")) : t(waitText)}
         </Typography.Paragraph>
       )}
     </LargeTitleScrollView>

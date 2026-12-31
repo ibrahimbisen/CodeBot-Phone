@@ -3,13 +3,18 @@ import { Typography } from "heroui-native";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { WorkflowRunRow } from "@/features/workflows/components/workflow-run-row";
 import { useWorkflowCommands } from "@/features/workflows/model/use-workflow-commands";
-import { useWorkflowDetail, useWorkflowRunHistory } from "@/features/workflows/model/use-workflows";
+import {
+  useWorkflowDetail,
+  useWorkflowRunHistory,
+  useWorkflowWaitText,
+} from "@/features/workflows/model/use-workflows";
 import { LargeTitleScrollView } from "@/shared/components/large-title";
 import { useText } from "@/shared/lib/text";
 
 export function WorkflowRunsScreen() {
   const { t, errorMessage } = useText();
   const { serverId, workflowId } = useLocalSearchParams<{ serverId: string; workflowId: string }>();
+  const waitText = useWorkflowWaitText(serverId);
   const detail = useWorkflowDetail(serverId, workflowId);
   const history = useWorkflowRunHistory(serverId, workflowId);
   const commands = useWorkflowCommands(serverId);
@@ -32,7 +37,7 @@ export function WorkflowRunsScreen() {
                 ? errorMessage(history.error, t("mobile.workflow.detail.runsFailed"))
                 : history.data
                   ? t("mobile.workflow.detail.noRuns")
-                  : t("mobile.workflow.list.loading")}
+                  : t(waitText)}
             </Typography.Paragraph>
           </SettingsRow>
         )}

@@ -2,7 +2,7 @@ import { useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { useWorkflowCommands } from "@/features/workflows/model/use-workflow-commands";
-import { useWorkflowDetail, useWorkflowVersions } from "@/features/workflows/model/use-workflows";
+import { useWorkflowDetail, useWorkflowVersions, useWorkflowWaitText } from "@/features/workflows/model/use-workflows";
 import { VERSION_KIND_LABEL } from "@/features/workflows/model/workflow-steps";
 import { LargeTitleScrollView } from "@/shared/components/large-title";
 import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
@@ -11,6 +11,7 @@ import { useText } from "@/shared/lib/text";
 export function WorkflowVersionsScreen() {
   const { t, format, errorMessage } = useText();
   const { serverId, workflowId } = useLocalSearchParams<{ serverId: string; workflowId: string }>();
+  const waitText = useWorkflowWaitText(serverId);
   const detail = useWorkflowDetail(serverId, workflowId);
   const versions = useWorkflowVersions(serverId, workflowId);
   const commands = useWorkflowCommands(serverId);
@@ -44,7 +45,7 @@ export function WorkflowVersionsScreen() {
                 ? errorMessage(versions.error, t("mobile.workflow.version.loadFailed"))
                 : versions.data
                   ? t("mobile.workflow.version.none")
-                  : t("mobile.workflow.list.loading")}
+                  : t(waitText)}
             </Typography.Paragraph>
           </SettingsRow>
         )}

@@ -17,7 +17,12 @@ import { type WorkflowStepMenu, workflowStepRows } from "@/features/workflows/co
 import { useMediaCredits } from "@/features/workflows/model/use-media-credits";
 import { useWorkflowCommands } from "@/features/workflows/model/use-workflow-commands";
 import { useWorkflowStepActions } from "@/features/workflows/model/use-workflow-step-actions";
-import { useWorkflowDetail, useWorkflowGitHubHistory, useWorkflowRuns } from "@/features/workflows/model/use-workflows";
+import {
+  useWorkflowDetail,
+  useWorkflowGitHubHistory,
+  useWorkflowRuns,
+  useWorkflowWaitText,
+} from "@/features/workflows/model/use-workflows";
 import { useWorkflowEditorView } from "@/features/workflows/model/workflow-editor-view";
 import { githubTrigger as githubTriggerSettings, triggerDeliveries } from "@/features/workflows/model/workflow-github";
 import { latestSteps, stepLabel, stepText, triggerType } from "@/features/workflows/model/workflow-steps";
@@ -43,6 +48,7 @@ const NO_NODES: readonly WorkflowNode[] = [];
 export function WorkflowScreen() {
   const { t, format, errorMessage } = useText();
   const { serverId, workflowId } = useLocalSearchParams<{ serverId: string; workflowId: string }>();
+  const waitText = useWorkflowWaitText(serverId);
   const detail = useWorkflowDetail(serverId, workflowId);
   const runs = useWorkflowRuns(serverId, workflowId);
   const agents = useMobileWorkspaceSelector((current) => current.agents);
@@ -209,9 +215,7 @@ export function WorkflowScreen() {
       >
         {!workflow ? (
           <Typography.Paragraph className="px-1 text-text-secondary" style={typeScale.preview}>
-            {detail.isError
-              ? errorMessage(detail.error, t("mobile.workflow.detail.loadFailed"))
-              : t("mobile.workflow.list.loading")}
+            {detail.isError ? errorMessage(detail.error, t("mobile.workflow.detail.loadFailed")) : t(waitText)}
           </Typography.Paragraph>
         ) : (
           <>
@@ -359,7 +363,7 @@ export function WorkflowScreen() {
                       ? errorMessage(runs.error, t("mobile.workflow.detail.runsFailed"))
                       : runs.data
                         ? t("mobile.workflow.detail.noRuns")
-                        : t("mobile.workflow.list.loading")}
+                        : t(waitText)}
                   </Typography.Paragraph>
                 </SettingsRow>
               )}

@@ -5,7 +5,12 @@ import { Typography } from "heroui-native";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { WorkflowGitHubEventRow } from "@/features/workflows/components/workflow-github-event-row";
 import { useWorkflowCommands } from "@/features/workflows/model/use-workflow-commands";
-import { useWorkflowDetail, useWorkflowGitHubHistory, useWorkflowRuns } from "@/features/workflows/model/use-workflows";
+import {
+  useWorkflowDetail,
+  useWorkflowGitHubHistory,
+  useWorkflowRuns,
+  useWorkflowWaitText,
+} from "@/features/workflows/model/use-workflows";
 import { LargeTitleScrollView } from "@/shared/components/large-title";
 import { useText } from "@/shared/lib/text";
 
@@ -18,6 +23,7 @@ const GROUPS = [
 export function WorkflowGitHubEventsScreen() {
   const { t, errorMessage } = useText();
   const { serverId, workflowId } = useLocalSearchParams<{ serverId: string; workflowId: string }>();
+  const waitText = useWorkflowWaitText(serverId);
   const detail = useWorkflowDetail(serverId, workflowId);
   const history = useWorkflowGitHubHistory(serverId, workflowId);
   const runs = useWorkflowRuns(serverId, workflowId);
@@ -58,7 +64,7 @@ export function WorkflowGitHubEventsScreen() {
                 ? errorMessage(history.error, t("mobile.workflow.github.history.loadFailed"))
                 : data
                   ? t("mobile.workflow.github.history.none")
-                  : t("mobile.workflow.list.loading")}
+                  : t(waitText)}
             </Typography.Paragraph>
           </SettingsRow>
         </SettingsSection>

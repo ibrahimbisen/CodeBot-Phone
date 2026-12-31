@@ -86,7 +86,8 @@ interface DraftStore {
   start: (draft: WorkflowDraft) => void;
   clear: () => void;
   setTitle: (title: string) => void;
-  graphSaved: (revision: number) => void;
+  /** The host has these values. A change after the save started stays unsaved. */
+  saved: (workflowId: string, values: { revision?: number; graph?: WorkflowGraph; title?: string }) => void;
   setBranch: (branch: WorkflowBranch) => void;
   setTriggerProblem: (problem: boolean) => void;
   setFields: (nodeId: string, fields: Record<string, WorkflowFieldValue | undefined>) => void;
@@ -128,10 +129,18 @@ export const useWorkflowDraft = create<DraftStore>((set, get) => {
       const draft = get().draft;
       if (draft) set({ draft: { ...draft, title } });
     },
-    graphSaved: (revision) => {
+    saved: (workflowId, { revision, graph, title }) => {
       const draft = get().draft;
-      if (draft)
-        set({ draft: { ...draft, baseRevision: revision, savedGraph: graphValue(draft.graph, draft.outline) } });
+      if (!draft || (draft.workflowId !== null && draft.workflowId !== workflowId)) return;
+      set({
+        draft: {
+          ...draft,
+          workflowId,
+          ...(revision === undefined ? {} : { baseRevision: revision }),
+          ...(graph === undefined ? {} : { savedGraph: JSON.stringify(graph) }),
+          ...(title === undefined ? {} : { savedTitle: title }),
+        },
+      });
     },
     setBranch: (branch) => {
       const draft = get().draft;

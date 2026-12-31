@@ -1,4 +1,5 @@
 import type { WorkflowRunDetail } from "@codebot/contracts/ipc";
+import type { MobileTextKey } from "@codebot/i18n/mobile";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -14,6 +15,13 @@ function useWorkflowsAvailable(serverId: string) {
   );
   const supported = useMobileWorkspaceSelector((current) => current.canUseWorkflows(serverId));
   return { online, supported, ready: online && supported };
+}
+
+/** The text while a workflow has no data. The queries wait while the server is offline or too old. */
+export function useWorkflowWaitText(serverId: string): MobileTextKey {
+  const { online, supported } = useWorkflowsAvailable(serverId);
+  if (!online) return "mobile.workflow.offline";
+  return supported ? "mobile.workflow.list.loading" : "mobile.workflow.unsupported";
 }
 
 export function useWorkflowList(serverId: string, enabled = true) {
