@@ -7,7 +7,9 @@ import RefreshCw from "lucide-react-native/icons/refresh-cw";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ZoomPicture } from "@/features/velm/components/zoom-picture";
 import { useVelmBoardPicture } from "@/features/velm/model/use-velm";
+import { isAndroid } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 
 export function VelmBoardScreen() {
@@ -44,7 +46,9 @@ export function VelmBoardScreen() {
           <RefreshCw size={20} color={String(foreground)} />
         </Pressable>
       </View>
-      {picture?.kind === "image" ? (
+      {picture?.kind === "image" && isAndroid ? (
+        <ZoomPicture uri={picture.uri} label={name} />
+      ) : picture?.kind === "image" ? (
         // Pinch to zoom and drag to look around: the picture is the board as the computer draws it, view only.
         <ScrollView
           style={{ flex: 1 }}
