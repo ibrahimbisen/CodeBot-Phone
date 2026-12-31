@@ -1,13 +1,8 @@
-import { isDynamicRecord, isString } from "@codebot/contracts/runtime-values";
 import { useEffect } from "react";
 import { useMobileWorkspaceReader } from "@/features/workspace/context/workspace-store";
-import { ConnectionUnavailableError } from "@/features/workspace/model/connection-waits";
+import { ConnectionUnavailableError, refusedByHost } from "@/features/workspace/model/connection-waits";
 import type { MobileWorkspaceContextValue } from "@/features/workspace/model/workspace-types";
 import { handleShortcutSends, type ShortcutSendAnswer, type ShortcutSendRequest } from "./shortcuts-native";
-
-function refusedByHost(error: unknown): boolean {
-  return isDynamicRecord(error) && isString(error.reference) && error.reference.startsWith("http/");
-}
 
 async function sendShortcutMessage(
   workspace: MobileWorkspaceContextValue,

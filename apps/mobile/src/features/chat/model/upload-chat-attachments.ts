@@ -2,13 +2,13 @@ import type { RemoteFileUpload } from "@codebot/team-client/remote-peer";
 import type { ChatMessage } from "./chat-messages";
 
 export class ChatUploadCancelledError extends Error {
-  constructor() {
-    super("Attachment upload cancelled.");
+  constructor(cause?: unknown) {
+    super("Attachment upload cancelled.", { cause });
   }
 }
 
 export async function uploadChatAttachments<T extends RemoteFileUpload, R = string>(
-  files: T[],
+  files: readonly T[],
   actions: {
     upload: (file: T, onProgress: (fraction: number) => void) => Promise<{ id: string }>;
     discard: (id: string) => Promise<void>;
@@ -31,7 +31,7 @@ export async function uploadChatAttachments<T extends RemoteFileUpload, R = stri
     return await actions.send(ids);
   } catch (error) {
     await Promise.allSettled(ids.map(actions.discard));
-    if (actions.cancelled?.()) throw new ChatUploadCancelledError();
+    if (actions.cancelled?.()) throw new ChatUploadCancelledError(error);
     throw error;
   }
 }

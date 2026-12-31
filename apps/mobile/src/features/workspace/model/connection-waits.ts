@@ -1,3 +1,4 @@
+import { isDynamicRecord, isString } from "@codebot/contracts/runtime-values";
 import { sourceText } from "@codebot/i18n/source";
 
 const CONNECTION_STOPS = new Set([
@@ -10,6 +11,11 @@ const CONNECTION_STOPS = new Set([
 
 export function isConnectionStop(error: Error | null): boolean {
   return error !== null && CONNECTION_STOPS.has(error.message);
+}
+
+/** The host refused the request, so it did not do it. After a timeout or a server error (5xx) that is not sure. */
+export function refusedByHost(error: unknown): boolean {
+  return isDynamicRecord(error) && isString(error.reference) && /^http\/4(?!08)\d\d(?:\/|$)/u.test(error.reference);
 }
 
 interface ConnectionWait {

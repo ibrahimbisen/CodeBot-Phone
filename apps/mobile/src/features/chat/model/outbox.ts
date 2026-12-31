@@ -80,8 +80,20 @@ export function outboxTargetKey(target: OutboxTarget): string {
   });
 }
 
+const HOST_COMMANDS: ReadonlySet<string> = new Set(["/clear", "/new", "/reset", "/compact"]);
+
+/** The host does these texts as commands. It does not look at the ID of the message, so a repeat does the command again. */
+export function outboxRunsCommand(message: Pick<OutboxMessage, "target" | "text" | "files">): boolean {
+  return (
+    message.target.kind === "agent" &&
+    message.files.length === 0 &&
+    HOST_COMMANDS.has(message.text.trim().toLowerCase())
+  );
+}
+
 export function outboxRetrySafe(message: OutboxMessage, now: number): boolean {
   if (message.firstAttemptAt === null) return true;
+  if (outboxRunsCommand(message)) return false;
   if (!message.repeatSafe) return false;
   return message.target.kind === "channel" || now - Date.parse(message.firstAttemptAt) < OUTBOX_RETRY_WINDOW_MS;
 }
@@ -150,7 +162,7 @@ function decodeDimensions(value: unknown): ImageDimensions | undefined | null {
   return { width: value.width, height: value.height };
 }
 
-function decodeFile(value: unknown): OutboxFile | null {
+export function decodeFile(value: unknown): OutboxFile | null {
   if (
     !isDynamicRecord(value) ||
     !isString(value.id) ||

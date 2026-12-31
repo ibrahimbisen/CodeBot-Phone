@@ -861,7 +861,7 @@ export interface MobileWorkspaceContextValue {
     replyToMessageId?: string | null,
     serverId?: string,
     clientMessageId?: string,
-  ) => Promise<string>;
+  ) => Promise<string | null>;
   uploadAttachment: (
     agentId: string,
     input: RemoteFileUpload,

@@ -1,5 +1,5 @@
 import { MOBILE_ATTACHMENT_BYTES } from "@codebot/team-client/remote-peer";
-import { isConnectionStop } from "@/features/workspace/model/connection-waits";
+import { isConnectionStop, refusedByHost } from "@/features/workspace/model/connection-waits";
 import type { ChatAttachment } from "../components/use-chat-attachments";
 import {
   type DecodedOutbox,
@@ -7,6 +7,7 @@ import {
   type OutboxMessage,
   type OutboxTarget,
   outboxRetrySafe,
+  outboxRunsCommand,
   outboxTargetKey,
   type PersistedOutbox,
 } from "./outbox";
@@ -83,6 +84,7 @@ export class OutboxStore {
   private readonly listeners = new Set<() => void>();
   private readonly memoryFiles = new Map<string, ChatAttachment[]>();
   private readonly saving = new Map<string, Promise<void>>();
+  private readonly adding = new Map<string, Promise<void>>();
   private readonly uploads = new Map<string, OutboxUpload>();
   private storing: ReadonlySet<string> = new Set();
   private readonly cancelRequests = new Set<string>();
@@ -151,10 +153,12 @@ export class OutboxStore {
       }
       kept.push(
         message.state === "failed"
-          ? { ...message, returned: false }
-          : outboxRetrySafe(message, now)
-            ? { ...message, state: "waiting", returned: false }
-            : { ...message, state: "failed", returned: false, repeatSafe: false },
+          ? message
+          : message.stopped
+            ? { ...message, ...cancelled(message) }
+            : outboxRetrySafe(message, now)
+              ? { ...message, state: "waiting", returned: false }
+              : { ...message, state: "failed", returned: false, repeatSafe: false },
       );
     }
     this.messages = [...kept, ...this.messages];
@@ -189,6 +193,7 @@ export class OutboxStore {
     target: OutboxTarget,
     input: { text: string; replyToMessageId: string | null; files: readonly ChatAttachment[] },
     replaces: readonly string[] = [],
+    held = false,
   ): OutboxMessage {
     const clientMessageId = this.options.randomId();
     const files = input.files.map((file, index) => ({
@@ -211,23 +216,30 @@ export class OutboxStore {
       createdAt: new Date(this.now()).toISOString(),
       firstAttemptAt: null,
       repeatSafe: false,
-      state: "waiting",
+      state: held ? "failed" : "waiting",
       messageId: null,
       error: null,
       returned: false,
-      stopped: false,
+      stopped: held,
     };
     this.memoryFiles.set(clientMessageId, files);
     this.messages = [...this.messages, message];
     this.publish();
     const saved = this.save(message, files);
     if (files.some((file) => file.file)) this.saving.set(clientMessageId, saved);
+    this.adding.set(clientMessageId, saved);
     void saved.then(() => {
+      this.adding.delete(clientMessageId);
       this.saving.delete(clientMessageId);
       for (const id of replaces) void this.cancel(id);
     });
     this.pump();
     return message;
+  }
+
+  /** Ends when the message is saved on the phone, or when that failed. */
+  whenSaved(clientMessageId: string): Promise<void> {
+    return this.adding.get(clientMessageId) ?? Promise.resolve();
   }
 
   private async save(message: OutboxMessage, files: ChatAttachment[]): Promise<void> {
@@ -317,7 +329,8 @@ export class OutboxStore {
     if (!upload) return;
     this.cancelRequests.add(clientMessageId);
     this.uploads.set(clientMessageId, { ...upload, cancelling: true });
-    this.publish();
+    this.update(clientMessageId, { stopped: true });
+    void this.persist();
   }
 
   settle(clientMessageIds: readonly string[]): void {
@@ -483,7 +496,16 @@ export class OutboxStore {
     if (!message) return;
     if (error instanceof ChatUploadCancelledError || this.cancelRequests.has(clientMessageId)) {
       this.cancelRequests.delete(clientMessageId);
-      this.update(clientMessageId, { state: "failed", error: null, returned: true });
+      const refused = refusedByHost(error instanceof ChatUploadCancelledError ? error.cause : error);
+      this.update(clientMessageId, cancelled(refused ? { firstAttemptAt: null } : message));
+    } else if (outboxRunsCommand(message) && refusedByHost(error)) {
+      this.options.reportFailure?.(error, message);
+      this.update(clientMessageId, {
+        state: "failed",
+        error: this.options.describeError(error),
+        stopped: true,
+        firstAttemptAt: null,
+      });
     } else if (error instanceof OutboxRepeatUnsafeError || !outboxRetrySafe(message, this.now())) {
       this.update(clientMessageId, { state: "failed", repeatSafe: false, error: null });
     } else if (!this.online.has(message.target.serverId)) {
@@ -560,6 +582,19 @@ function notSentRetryDelay(attempt: number): number {
 
 function stoppedByConnection(error: unknown): boolean {
   return error instanceof Error && isConnectionStop(error);
+}
+
+/** The text goes back to the composer, but not when the host can have the message: a new send would store it twice. */
+function cancelled({ firstAttemptAt }: Pick<OutboxMessage, "firstAttemptAt">): Partial<OutboxMessage> {
+  const back = firstAttemptAt === null;
+  return {
+    state: "failed",
+    error: null,
+    stopped: true,
+    returned: back,
+    firstAttemptAt,
+    ...(back ? {} : { repeatSafe: false }),
+  };
 }
 
 function removable(message: OutboxMessage): boolean {
