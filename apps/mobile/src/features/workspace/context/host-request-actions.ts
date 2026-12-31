@@ -189,6 +189,8 @@ import { PROVIDER_ACCOUNT_POOL_CAPABILITY } from "@codebot/contracts/team-protoc
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@codebot/contracts/team-protocol/provider-accounts-v1";
 import { PROVIDERS_ADMIN_CAPABILITY } from "@codebot/contracts/team-protocol/providers-v1";
 import { TEAM_QUEUE_EDIT_CAPABILITY } from "@codebot/contracts/team-protocol/queue-edit-v1";
+import { REMOTE_DEV_SERVERS_CAPABILITY } from "@codebot/contracts/team-protocol/remote-dev-servers-v1";
+import { REMOTE_TERMINALS_CAPABILITY } from "@codebot/contracts/team-protocol/remote-terminals-v1";
 import { ROUTINE_RECOVERY_CAPABILITY } from "@codebot/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RESULTS_CAPABILITY } from "@codebot/contracts/team-protocol/routine-results-v1";
 import { ROUTINES_ONCE_CAPABILITY } from "@codebot/contracts/team-protocol/routines-once-v1";
@@ -782,7 +784,8 @@ function decodeSidebarProjects(value: unknown): SidebarProject[] {
     if (!isDynamicRecord(item) || !isString(item.id) || !isString(item.name) || !Array.isArray(item.agentIds))
       return [];
     if (item.archivedAt !== null && item.archivedAt !== undefined) return [];
-    return [{ id: item.id, name: item.name, agentIds: item.agentIds.filter(isString) }];
+    const folder = isString(item.mainFolder) ? item.mainFolder : "";
+    return [{ id: item.id, name: item.name, folder, agentIds: item.agentIds.filter(isString) }];
   });
 }
 
@@ -828,6 +831,8 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canUseVelm: (serverId) => has(serverId, VELM_CAPABILITY),
     canOrganizeLibrary: (serverId) => has(serverId, STORAGE_CAPABILITY) && has(serverId, LIBRARY_FOLDERS_CAPABILITY),
     canControlComputer: (serverId) => has(serverId, REMOTE_DESKTOP_CAPABILITY),
+    canUseRemoteTerminals: (serverId) => has(serverId, REMOTE_TERMINALS_CAPABILITY),
+    canUseRemoteDevServers: (serverId) => has(serverId, REMOTE_DEV_SERVERS_CAPABILITY),
     canSetAgentNotificationLevel: (serverId) => has(serverId, AGENT_NOTIFICATION_LEVELS_CAPABILITY),
     canStartNewChat: (serverId) => has(serverId, CONTEXT_RESET_CAPABILITY),
     canCompactContext: (serverId) => has(serverId, CONTEXT_COMPACT_CAPABILITY),

@@ -10,7 +10,9 @@ export const messages = defineMessages("menu", {
   "menu.closeDeveloperTools": "Close Developer Tools",
   "menu.copyLink": "Copy Link",
   "menu.copyImage": "Copy Image",
+  "menu.copyImageAddress": "Copy Image Address",
   "menu.quit": "Quit CodeBot",
+  "menu.quitCompletely": "Quit CodeBot Completely",
   "menu.quitConfirmTitle": "Quit CodeBot?",
   "menu.quitConfirmBody": "Agents and routines stop until you open CodeBot again.",
   "menu.quitConfirm": "Quit",
@@ -31,4 +33,5 @@ export const messages = defineMessages("menu", {
   "menu.pasteAndMatchStyle": "Paste and Match Style",
   "menu.delete": "Delete",
   "menu.selectAll": "Select All",
+  "menu.clear": "Clear",
 });

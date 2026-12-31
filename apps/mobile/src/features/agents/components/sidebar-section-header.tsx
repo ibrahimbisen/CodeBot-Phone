@@ -20,6 +20,7 @@ import { Alert, Pressable, View } from "react-native";
 import Animated, { cubicBezier } from "react-native-reanimated";
 import { FolderUnreadMark, FolderWorkingBar } from "@/features/agents/components/folder-marks";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { useProjectToolsMenu } from "@/features/remote-tools/components/use-remote-tools-menu";
 import {
   useMobileWorkspaceReader,
   useMobileWorkspaceSelector,
@@ -52,6 +53,7 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
   depth: level,
   chatCount,
   project,
+  projectFolder,
   visibleSectionIds,
   collapsed,
   first,
@@ -70,6 +72,8 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
   depth: number;
   chatCount: number;
   project: boolean;
+  /** The folder of the project on the server. */
+  projectFolder: string | undefined;
   visibleSectionIds: readonly string[];
   collapsed: boolean;
   first: boolean;
@@ -132,7 +136,9 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
       setSaving(false);
     }
   }
+  const projectTools = useProjectToolsMenu(serverId, projectFolder || null);
   const actions: MenuAction[] = [
+    ...projectTools.actions,
     ...(custom ? [{ id: "rename", title: t("common.rename"), attributes: { disabled } }] : []),
     ...(custom && foldersSupported
       ? [
@@ -249,6 +255,7 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
                       index),
                 ),
               });
+            projectTools.run(action);
             if (action === "rename") router.push({ pathname: "/section-form", params: { serverId, sectionId: id } });
             if (action === "new-inside") {
               if (collapsed) onToggle(id);

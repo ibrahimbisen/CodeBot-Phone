@@ -57,7 +57,7 @@ import { useBrowserLocationRequest } from "../components/use-browser-location-re
 import { useUnseenBrowserTabs } from "../components/use-unseen-browser-tabs";
 import { namedKeyInputs, pasteInput, selectAllInputs, textChangeInputs, typedTextInputs } from "../model/browser-keys";
 import { useProvideBrowserSheetControls } from "../model/browser-sheet-bridge";
-import { urlHost } from "../model/browser-tabs";
+import { NO_AGENT_ID, urlHost } from "../model/browser-tabs";
 import type { LiveViewMode } from "../model/live-view-gestures";
 
 const CONTROL_SIZE = 48;
@@ -86,9 +86,11 @@ const NO_SUPPORT: MobileBrowserViewSupport = {
 let rememberedMode: LiveViewMode = "trackpad";
 
 export function BrowserScreen() {
-  const { agentId, serverId, tabId, agentIds } = useLocalSearchParams<{
+  const { t } = useText();
+  const { agentId, serverId, tabId, agentIds, name } = useLocalSearchParams<{
     agentId: string;
     serverId?: string;
+    name?: string;
     tabId?: string;
     agentIds?: string;
   }>();
@@ -96,7 +98,10 @@ export function BrowserScreen() {
   const [selectedId, setSelectedId] = useState(agentId);
   const onServer = (id: string) =>
     agents.find((candidate) => candidate.id === id && (!serverId || candidate.serverId === serverId));
-  const agent = onServer(selectedId) ?? null;
+  const pageOnly = selectedId === NO_AGENT_ID && serverId ? serverId : null;
+  const agent =
+    onServer(selectedId) ??
+    (pageOnly ? pageWithoutAgent(pageOnly, name || t("mobile.remoteTools.devServers.title")) : null);
   const choices = (agentIds?.split(",") ?? []).flatMap((id) => onServer(id) ?? []);
   const [attempt, setAttempt] = useState(0);
   const [chosenTabId, setChosenTabId] = useState(tabId);
@@ -120,6 +125,23 @@ export function BrowserScreen() {
       )}
     </>
   );
+}
+
+/** The browser view shows the name and the picture of an agent. The page of a dev server can have no agent. */
+function pageWithoutAgent(serverId: string, name: string): MobileAgent {
+  return {
+    id: NO_AGENT_ID,
+    serverId,
+    name,
+    title: "",
+    description: "",
+    preview: "",
+    updatedLabel: "",
+    updatedAt: null,
+    avatarSeed: serverId,
+    avatarHue: null,
+    avatarColor: null,
+  };
 }
 
 function BrowserView({
@@ -315,7 +337,7 @@ function BrowserView({
       const opened = await controlBrowserTab(agent.serverId, {
         type: "open",
         url,
-        ownerAgentId: agent.id,
+        ownerAgentId: agent.id === NO_AGENT_ID ? null : agent.id,
         ownerThreadId: ownerThreadId ?? null,
       });
       if (opened) onChooseTab(opened.id);

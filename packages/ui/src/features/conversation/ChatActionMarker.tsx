@@ -10,6 +10,7 @@ import {
   Clock3,
   DropdownMenu,
   Globe2,
+  History,
   LoaderCircle,
   LogIn,
   Marker,
@@ -37,6 +38,7 @@ import { prefersReducedMotion } from "../../utils";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import type { AgentInstructionsFileCalls } from "./AgentInstructionsView";
 import { formatChatTimestamp } from "./chat-timestamp";
+import { CrossServerMessage, isCrossServerMarker } from "./cross-server";
 import { FeedbackSentCard } from "./FeedbackSentCard";
 import { InstructionsChangeActions } from "./InstructionsChangeActions";
 import { MAIN_THREAD_ID } from "./threads/thread-types";
@@ -57,10 +59,11 @@ interface ChatActionMarkerProps {
   onRequestFeedbackChange?: ((request: { number: number; change: "fix" | "remove" }) => void) | undefined;
   onToggleRoutineRun?: ((marker: RoutineRunToggleMarkerModel) => void) | undefined;
   onToggleAgentMessage?: ((messageId: string) => void) | undefined;
-  agentMessageText?: ((messageId: string) => JSX.Element) | undefined;
+  agentMessageText?: ((messageId: string, frame?: (body: JSX.Element) => JSX.Element) => JSX.Element) | undefined;
   instructions?: AgentInstructionsFileCalls | undefined;
   onOpenInstructions?: ((agentId: string) => void) | undefined;
   onSignInProvider?: ((provider: AgentProviderId) => void) | undefined;
+  onGoBack?: (() => void) | undefined;
 }
 
 export type ChangeMarkerActions = Pick<ChatActionMarkerProps, "onOpenSkill" | "instructions" | "onOpenInstructions">;
@@ -107,6 +110,22 @@ function singleMarker(marker: ChatActionMarkerModel): SingleChatActionMarkerMode
 }
 
 export function ChatActionMarker(props: ChatActionMarkerProps) {
+  const cross = untrack(() =>
+    props.marker.kind === "agent-message" && isCrossServerMarker(props.marker) ? props.marker : null,
+  );
+  if (cross) {
+    // The message of a row never changes its ends; "expanded" and the delivery status do.
+    const marker = () => (props.marker.kind === "agent-message" ? props.marker : cross);
+    return (
+      <CrossServerMessage
+        marker={marker()}
+        agents={props.agents}
+        announce={props.announce}
+        onToggle={props.onToggleAgentMessage}
+        text={props.agentMessageText}
+      />
+    );
+  }
   const drawnEntryCount = untrack(() => {
     if (props.announce) return 0;
     return agentMessageGroup(props.marker)?.messages.length ?? routineRunGroup(props.marker)?.runs.length ?? 1;
@@ -559,6 +578,17 @@ function SingleChatActionMarker(
                 name={t("provider.action.signIn")}
                 icon={LogIn}
                 onOpen={() => props.onSignInProvider?.(marker().provider)}
+              />
+            )}
+          </Show>
+          <Show when={props.onGoBack}>
+            {(goBack) => (
+              <ActionTarget
+                available
+                actionLabel={t("composer.rewind.goBack")}
+                name={t("composer.rewind.goBack")}
+                icon={History}
+                onOpen={() => goBack()()}
               />
             )}
           </Show>

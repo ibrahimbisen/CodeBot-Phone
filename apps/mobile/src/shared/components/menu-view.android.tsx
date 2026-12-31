@@ -1,6 +1,7 @@
 import type { MenuAction, MenuComponentProps, MenuComponentRef } from "@expo/ui/community/menu";
 import { Menu, type MenuTriggerRef, Separator, SubMenu, Typography } from "heroui-native";
 import type { LucideIcon } from "lucide-react-native";
+import AppWindow from "lucide-react-native/icons/app-window";
 import Archive from "lucide-react-native/icons/archive";
 import ArrowDown from "lucide-react-native/icons/arrow-down";
 import ArrowUp from "lucide-react-native/icons/arrow-up";
@@ -44,6 +45,7 @@ import Plus from "lucide-react-native/icons/plus";
 import RotateCw from "lucide-react-native/icons/rotate-cw";
 import Settings from "lucide-react-native/icons/settings";
 import Share from "lucide-react-native/icons/share";
+import SquareTerminal from "lucide-react-native/icons/square-terminal";
 import Star from "lucide-react-native/icons/star";
 import StarOff from "lucide-react-native/icons/star-off";
 import TextWrap from "lucide-react-native/icons/text-wrap";
@@ -101,6 +103,7 @@ const ICONS: Partial<Record<string, LucideIcon>> = {
   gearshape: Settings,
   "info.circle": Info,
   link: Link,
+  macwindow: AppWindow,
   "list.bullet": List,
   "person.2": Users,
   pin: Pin,
@@ -117,6 +120,7 @@ const ICONS: Partial<Record<string, LucideIcon>> = {
   star: Star,
   "star.slash": StarOff,
   "stop.circle": CircleStop,
+  terminal: SquareTerminal,
   "text.word.spacing": TextWrap,
   trash: Trash2,
   xmark: X,

@@ -8,7 +8,7 @@ import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { HeroUINativeProvider } from "heroui-native/provider";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { ReducedMotionConfig, ReduceMotion } from "react-native-reanimated";
@@ -160,6 +160,8 @@ function RootNavigator() {
                   ...headerFontOptions,
                   headerShadowVisible: false,
                   headerTransparent: isIOS,
+                  // Only the terminal turns with the phone. It sets its own orientation.
+                  orientation: Platform.OS === "ios" && Platform.isPad ? undefined : "portrait_up",
                 }}
               >
                 <Stack.Protected guard={!session} redirectTo="/connected">

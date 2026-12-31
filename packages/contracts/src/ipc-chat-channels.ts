@@ -1,4 +1,5 @@
 import { INPUT_LIMITS } from "./input-limits";
+import { type AgentLook, decodeAgentLook } from "./ipc-agent-identity";
 import type { AvatarImageInput } from "./ipc-agents";
 import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { isChannelFolderPaths } from "./ipc-channel-folders";
@@ -51,6 +52,8 @@ export type ChannelIconName = (typeof CHANNEL_ICON_NAMES)[number];
 
 export const CHANNEL_TALK_MODES = ["agents", "people"] as const;
 export type ChannelTalk = (typeof CHANNEL_TALK_MODES)[number];
+export const CHANNEL_AGENTS_ANSWER_MODES = ["auto", "mention"] as const;
+export type ChannelAgentsAnswer = (typeof CHANNEL_AGENTS_ANSWER_MODES)[number];
 export const CHANNEL_PEOPLE_LIMIT = 200;
 export const CHANNEL_MENTION_LIMIT = 50;
 
@@ -72,6 +75,7 @@ export interface ChannelDraft {
   icon?: ChannelIcon | null;
   people?: ChannelPerson[];
   talk?: ChannelTalk;
+  agentsAnswer?: ChannelAgentsAnswer;
 }
 
 export type ChannelBrowser = { kind: "members" } | { kind: "none" } | { kind: "member"; agentId: string };
@@ -193,6 +197,7 @@ export interface ChannelPage {
   agentStates?: ChannelAgentState[];
 }
 
+export const CHANNEL_MESSAGE_TEXT_LIMIT = 100_000;
 export const CHANNEL_AGENT_STATES = ["working", "approval", "failed"] as const;
 export const CHANNEL_AGENT_STATE_LIMIT = 200;
 export const CHANNEL_AGENT_STATE_REASON_LIMIT = 500;
@@ -204,6 +209,7 @@ export interface ChannelAgentState {
   state: (typeof CHANNEL_AGENT_STATES)[number];
   reason?: string | null;
   retry?: boolean;
+  stop?: boolean;
 }
 
 export type ChannelCommand =
@@ -299,6 +305,7 @@ export function isChannelDraft(
     (value.icon === undefined || value.icon === null || isChannelIcon(value.icon)) &&
     (value.people === undefined || isChannelPeople(value.people)) &&
     (value.talk === undefined || isOneOf(CHANNEL_TALK_MODES, value.talk)) &&
+    (value.agentsAnswer === undefined || isOneOf(CHANNEL_AGENTS_ANSWER_MODES, value.agentsAnswer)) &&
     browserIsMember(value.browser, value.members)
   );
 }
@@ -351,7 +358,8 @@ export function isChannelIcon(value: unknown): value is ChannelIcon {
 }
 
 function draftFields(draft: ChannelDraft): ChannelDraft {
-  const { name, title, instructions, members, leadAgentId, isolated, browser, icon, people, talk } = draft;
+  const { name, title, instructions, members, leadAgentId, isolated, browser, icon, people, talk, agentsAnswer } =
+    draft;
   return {
     name,
     title,
@@ -363,6 +371,7 @@ function draftFields(draft: ChannelDraft): ChannelDraft {
     ...(icon === undefined ? {} : { icon }),
     ...(people === undefined ? {} : { people: people.map(personFields) }),
     ...(talk === undefined ? {} : { talk }),
+    ...(agentsAnswer === undefined ? {} : { agentsAnswer }),
   };
 }
 
@@ -754,7 +763,10 @@ export interface ChatGuestView {
   hostName: string;
   mayAskAgents: boolean;
   agents: { id: string; name: string }[];
+  looks?: GuestAgentLook[];
 }
+
+export type GuestAgentLook = AgentLook & { id: string };
 
 export interface TeamPerson {
   memberId: string;
@@ -897,6 +909,11 @@ function isGuestAgent(value: unknown): value is { id: string; name: string } {
   return isDynamicRecord(value) && isIdentifier(value.id) && isBoundedString(value.name, 200);
 }
 
+function guestAgentLook(value: unknown): GuestAgentLook[] {
+  const look = decodeAgentLook(value);
+  return look && isDynamicRecord(value) && isIdentifier(value.id) ? [{ id: value.id, ...look }] : [];
+}
+
 export function decodeChatGuestView(value: unknown): ChatGuestView {
   if (
     !isDynamicRecord(value) ||
@@ -916,5 +933,6 @@ export function decodeChatGuestView(value: unknown): ChatGuestView {
     hostName: value.hostName,
     mayAskAgents: value.mayAskAgents,
     agents: value.agents,
+    ...(Array.isArray(value.looks) ? { looks: value.looks.flatMap(guestAgentLook) } : {}),
   };
 }

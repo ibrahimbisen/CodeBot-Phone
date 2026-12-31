@@ -18,6 +18,7 @@ import type { ChatThreadMenu } from "@/features/chat/components/chat-thread-menu
 import { useMessagePinsEnabled } from "@/features/chat/components/use-message-pins";
 import { useSplitDetailRoot } from "@/features/chat/components/use-split-detail-root";
 import { HostedChatLogo } from "@/features/invited-chats/components/hosted-chat-logo";
+import { useRemoteToolsMenu } from "@/features/remote-tools/components/use-remote-tools-menu";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { chatServer, showsOnline } from "@/features/workspace/model/server-status";
 import { useColumnWidth, useSplitLayout } from "@/shared/components/adaptive-split";
@@ -97,6 +98,10 @@ export const ChatHeader = memo(function ChatHeader({
   const attention = plainChat && target.kind === "channel" && needsAction;
   const sideQuestionEnabled = useMobileWorkspaceSelector((current) => current.canAskSideQuestion(target.serverId));
   const sideQuestionShown = plainChat && target.kind === "agent" && sideQuestionEnabled;
+  const remoteTools = useRemoteToolsMenu(
+    target.serverId,
+    plainChat && target.kind === "agent" ? { agentId: target.id } : null,
+  );
   const members = useMemo(
     () => new Map(target.kind === "channel" ? target.members.map((member) => [member.id, member]) : []),
     [target],
@@ -236,6 +241,9 @@ export const ChatHeader = memo(function ChatHeader({
     ...(sideQuestionShown
       ? [{ id: "side-question-section", title: "", displayInline: true, subactions: [sideQuestionAction] }]
       : []),
+    ...(remoteTools.actions.length > 0
+      ? [{ id: "remote-tools-section", title: "", displayInline: true, subactions: remoteTools.actions }]
+      : []),
     ...(attention ? [{ id: "attention-section", title: "", displayInline: true, subactions: [attentionAction] }] : []),
   ];
   const onMoreAction = (id: string) => {
@@ -243,6 +251,7 @@ export const ChatHeader = memo(function ChatHeader({
     else if (id === "browser") openBrowser();
     else if (id === "pins") openPins();
     else if (id === "side-question") openSideQuestion();
+    else remoteTools.run(id);
   };
   const moreLabel = attention ? t("mobile.chat.header.moreAttention") : t("mobile.chat.header.more");
   const moreHidden = moreActions.length === 0;

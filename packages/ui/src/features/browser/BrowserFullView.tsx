@@ -1,8 +1,10 @@
+import type { BrowserTab } from "@codebot/contracts/ipc";
 import { Alert, AlertContent, AlertDescription, AlertTitle, ArrowLeft, Button, Tabs } from "@codebot/ui";
 import { CloseIcon, PlusIcon } from "@codebot/ui/features/conversation/ConversationIcons";
 import { useText } from "@codebot/ui/text";
 import { clamp, holdFlag } from "@codebot/ui/utils";
 import { createEffect, createMemo, createSignal, flush, onCleanup, onSettled, Show } from "solid-js";
+import { closeTabZone, onCloseTab } from "../window/close-tab";
 import { BrowserAddressRow } from "./BrowserAddressRow";
 import { BrowserHttpSignInPopover } from "./BrowserHttpSignInPopover";
 import BrowserLiveView, { browserPageSite } from "./BrowserLiveView";
@@ -12,6 +14,10 @@ import { BrowserTeachBar } from "./BrowserTeachBar";
 import type { BrowserFullViewProps } from "./browser-full-view-types";
 import { BrowserPageCover, menuCoversPage } from "./browser-page-cover";
 import { type BrowserViewCommand, browserAriaShortcut, browserViewCommand } from "./browser-view-shortcuts";
+
+function canStep(tab: BrowserTab, direction: "back" | "forward"): boolean {
+  return (direction === "back" ? tab.canGoBack : tab.canGoForward) !== false;
+}
 
 export type { BrowserFullViewProps } from "./browser-full-view-types";
 
@@ -166,16 +172,38 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
     }
   };
 
+  const holdsCloseTab = (target: Element) => {
+    if (!props.open || !props.activeTab) return false;
+    if (props.detached) return props.tabs.length > 1;
+    return !props.pane || view?.contains(target) === true;
+  };
+  onSettled(() =>
+    onCloseTab("zone", (target) => {
+      if (!holdsCloseTab(target) || !props.activeTab) return false;
+      closeTabs([props.activeTab.id]);
+      return true;
+    }),
+  );
+
   createEffect(
     () => (props.open ? props.shortcuts : undefined),
     (platform) => {
       if (!platform) return;
       const onKeyDown = (event: KeyboardEvent) => {
         if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
+        // The separate browser window has no script of the app that selects all in its fields.
+        if (platform === "mac" && event.metaKey && event.key === "a" && event.target instanceof HTMLInputElement) {
+          event.preventDefault();
+          event.target.select();
+          return;
+        }
         if (event.target instanceof Element && event.target.closest("[role=dialog], [role=alertdialog], [role=menu]"))
           return;
         const command = browserViewCommand(event, platform);
         if (!command) return;
+        if (command.kind === "close" && !holdsCloseTab(closeTabZone())) return;
+        const open = props.activeTab;
+        if ((command.kind === "back" || command.kind === "forward") && open && !canStep(open, command.kind)) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         run(command);
@@ -340,10 +368,31 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                   runtime={props.liveViewRuntime}
                   tabId={tabId()}
                   active={props.open}
+                  session={props.liveViewSession}
                   clipboard={props.liveViewClipboard}
                   site={browserPageSite(props.tabs.find((entry) => entry.id === tabId())?.url)}
                   onFrameSize={setFrameSize}
+                  onHistoryButton={(direction, release) => {
+                    const tab = props.tabs.find((entry) => entry.id === tabId());
+                    if (!tab || !canStep(tab, direction)) return false;
+                    if (release) props.onNavigate(tab.id, direction);
+                    return true;
+                  }}
                 />
+              )}
+            </Show>
+            <Show when={props.tabs.length > 0 && props.liveViewRefusal}>
+              {(refusal) => (
+                <div class="browser-empty-state" role="status">
+                  <span>{refusal().text}</span>
+                  <Show when={refusal().action}>
+                    {(action) => (
+                      <Button variant="secondary" size="sm" onClick={() => action().onClick()}>
+                        {action().label}
+                      </Button>
+                    )}
+                  </Show>
+                </div>
               )}
             </Show>
             <Show when={props.open && props.tabs.length > 0 && !props.teach}>{props.dock}</Show>

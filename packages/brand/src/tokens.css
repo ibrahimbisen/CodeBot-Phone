@@ -124,7 +124,7 @@
   --codebot-download-card-chip: rgba(20, 20, 20, 0.1);
   --codebot-download-card-border: rgba(20, 20, 20, 0.16);
   --codebot-download-card-focus: rgba(242, 242, 242, 0.86);
-  --codebot-text-placeholder: #bfbfbf;
+  --codebot-text-placeholder: #979797;
   --codebot-text-on-accent: #ffffff;
   --codebot-text-on-solid: #ffffff;
   --codebot-text-on-status: #07130c;
@@ -213,6 +213,8 @@
   --codebot-danger-soft-hover: rgba(253, 47, 59, 0.28);
   --codebot-danger-focus: rgba(253, 47, 59, 0.4);
   --codebot-danger-border: rgba(253, 47, 59, 0.5);
+  --codebot-caption-close: #c42b1c;
+  --codebot-caption-close-ink: #ffffff;
 
   --codebot-file-blue: #74b9ff;
   --codebot-file-blue-soft: rgba(116, 185, 255, 0.14);

@@ -306,6 +306,8 @@ export const messages = defineMessages("error.provider", {
     "The OpenCode model wrote its actions as text and did not do them. Try again, or choose another model.",
   "error.provider.acpNoAnswer":
     "{provider} ended the turn with no answer. Send the message again, or start a new chat.",
+  "error.provider.commandNoAnswer":
+    "{provider} ran {command} and showed no result. CodeBot cannot show the output of this command. Run it in a terminal, or send a normal message.",
   "error.provider.teammateResultsNoAnswer":
     "{provider} received the results from its teammates, then ended the turn with no answer. Ask the agent to continue.",
   "error.provider.noAnswerAfterSteps":
@@ -316,6 +318,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.acpProcessStopped": "{provider} stopped before it answered. Send the message again.",
   "error.provider.chatgptPageFailed": "CodeBot could not open the ChatGPT connection page.",
   "error.provider.noneReady": "No agent provider is ready.",
+  "error.provider.claudeCloudFiles":
+    "Claude needs {files} from the cloud before it can start, and the download did not finish. Check your internet connection, then try again. Your message is saved in this chat. Files: {names}",
   "error.provider.claudeTurnActive": "Wait for the active Claude turn before refreshing its context.",
   "error.provider.codexLoginRequired": "Codex requires a ChatGPT subscription login. Run `codex login`.",
   "error.provider.cliUpdateFailed": "CodeBot could not update the {provider} CLI. {reason}",
@@ -517,7 +521,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.customAgentRemoveBusy":
     "Wait for the active turn and queue to finish before you remove this custom agent.",
   "error.provider.customAgentNone": "No custom agent is saved.",
-  "error.provider.customAgentsUnavailable": "This server cannot change its custom agents. Update CodeBot on it.",
+  "error.provider.customAgentsUnavailable":
+    "Custom agents do not work on a joined server yet. Change them on the computer that runs the server.",
   "error.provider.customAgentMissing": "This custom agent is not saved now. Choose another model.",
   "error.provider.customAgentSignIn": "Sign in with the agent's own command, then try again.",
   "error.provider.customAgentsReadOnly":
@@ -553,6 +558,10 @@ export const messages = defineMessages("error.provider", {
     "CodeBot could not reach {provider} to check the API key. Check the internet connection, then try again.",
   "error.provider.accountKeySignedOut":
     "{provider} no longer accepts the API key of this account. Give the account a new key.",
+  "error.provider.accountAtLimit": "This {provider} account is at its usage limit. Use it after the limit resets.",
+  "error.provider.accountNotReady": "This account is not ready. Try again in a moment.",
+  "error.provider.accountCostsMoney":
+    "This account is an API key and each request costs money. Confirm before agents use it.",
   "error.provider.accountInUse": "An agent on this account is working. Try again when the agent stops.",
   "error.provider.accountsReadOnly":
     "The saved provider accounts cannot be read. Update CodeBot before you change them.",

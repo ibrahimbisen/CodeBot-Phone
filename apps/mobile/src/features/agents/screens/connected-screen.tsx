@@ -114,6 +114,7 @@ import {
   mobileSidebarItems,
   mobileUnreadItems,
   mobileWaitingItems,
+  projectSectionId,
   withProjectFolders,
 } from "@/features/workspace/model/sidebar-layout";
 import { SplitPaneLayers, useSplitLayout } from "@/shared/components/adaptive-split";
@@ -787,6 +788,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                 depth={item.depth}
                 chatCount={item.chatCount}
                 project={item.project}
+                projectFolder={projects.find((project) => projectSectionId(project.id) === item.id)?.folder}
                 visibleSectionIds={visibleSectionIds}
                 collapsed={collapsedSectionIds.has(item.id)}
                 first={index === 0}
@@ -842,6 +844,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       folderAttention,
       folderWorking,
       listReveal,
+      projects,
       rowOffset,
       toggleSection,
       visibleSectionIds,

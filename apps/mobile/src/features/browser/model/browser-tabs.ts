@@ -8,6 +8,9 @@ export interface MobileBrowserTab {
   ownerThreadId: string | null;
 }
 
+/** In the place of an agent id: the browser tabs of the server that no agent owns, such as the page of a dev server. */
+export const NO_AGENT_ID = "no-agent";
+
 export interface MobileBrowserTabs {
   tabs: MobileBrowserTab[];
   activeTabId: string | null;
@@ -53,7 +56,9 @@ export function agentBrowserTabs(
 ): MobileBrowserTab[] {
   if (!state) return [];
   return state.tabs.filter((tab) =>
-    tab.ownerAgentId ? tab.ownerAgentId === agentId : threadId !== null && tab.ownerThreadId === threadId,
+    tab.ownerAgentId
+      ? tab.ownerAgentId === agentId
+      : agentId === NO_AGENT_ID || (threadId !== null && tab.ownerThreadId === threadId),
   );
 }
 

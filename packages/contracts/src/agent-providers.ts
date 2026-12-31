@@ -74,6 +74,7 @@ export interface AgentProviderDescriptor {
   readonly localCodeSignIn: "device" | "paste" | null;
   readonly windowsCodeSignIn?: "paste" | "link";
   readonly accountSignIn?: "key";
+  readonly externalSignIn?: true;
   readonly accountCodeSignIn?: "device" | "paste";
   readonly signInPageEnd: "callback" | "page";
   readonly mainlandChinaSignInSite?: string;
@@ -121,7 +122,7 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     signInMessage: "Connect Claude to continue.",
     installGuideLink: "claude-install",
     defaultModel: "claude-haiku-5-5",
-    newAgentModelFamily: { model: "claude-opus-5-5", prefix: "claude-opus-" },
+    newAgentModelFamily: { model: "claude-opus-5-6", prefix: "claude-opus-" },
     legacyModelPrefix: "claude-",
     authKind: "claude",
     pickerOrder: 0,
@@ -174,6 +175,7 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     legacyModelPrefix: null,
     authKind: "opencode",
     pickerOrder: 3,
+    externalSignIn: true,
     localCodeSignIn: null,
     signInPageEnd: "callback",
     skillFolders: [".opencode/skills", ".agents/skills", ".claude/skills"],
@@ -407,6 +409,7 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     legacyModelPrefix: null,
     authKind: "inception",
     pickerOrder: 13,
+    externalSignIn: true,
     localCodeSignIn: null,
     signInPageEnd: "callback",
     skillFolders: [".agents/skills"],
@@ -430,6 +433,7 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     legacyModelPrefix: null,
     authKind: "deepseek",
     pickerOrder: 14,
+    externalSignIn: true,
     localCodeSignIn: null,
     signInPageEnd: "callback",
     skillFolders: [".agents/skills"],
@@ -453,6 +457,7 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     legacyModelPrefix: null,
     authKind: "openrouter",
     pickerOrder: 15,
+    externalSignIn: true,
     localCodeSignIn: null,
     signInPageEnd: "callback",
     skillFolders: [".agents/skills"],
@@ -499,6 +504,7 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     legacyModelPrefix: null,
     authKind: "acp",
     pickerOrder: 7,
+    externalSignIn: true,
     localCodeSignIn: null,
     signInPageEnd: "callback",
     skillFolders: [".agents/skills"],
@@ -542,6 +548,33 @@ export function agentSteersTurns(
   );
 }
 
+/** The version of `claude-opus-<major>[-<minor>][-<date>][[variant]]`: major, minor, and 1 for a plain id. */
+export function opusVersion(id: string): readonly [number, number, number] | null {
+  const match = /^claude-opus-(\d{1,3})(?:-(\d+))?(?:-[^[]*)?(\[.*)?$/.exec(id);
+  if (!match) return null;
+  const minor = match[2] !== undefined && match[2].length <= 2 ? Number(match[2]) : 0;
+  return [Number(match[1]), minor, match[3] === undefined ? 1 : 0];
+}
+
+/** The newest Claude Opus of the list (highest version, a plain id before its `[variant]`, the first on a tie). */
+export function newestOpus<Option extends { id: AgentModelId }>(models: readonly Option[]): Option | undefined {
+  let best: Option | undefined;
+  let top: readonly [number, number, number] | null = null;
+  for (const option of models) {
+    const version = opusVersion(option.id);
+    if (!version) continue;
+    const newer =
+      top === null ||
+      version[0] > top[0] ||
+      (version[0] === top[0] && (version[1] > top[1] || (version[1] === top[1] && version[2] > top[2])));
+    if (newer) {
+      best = option;
+      top = version;
+    }
+  }
+  return best;
+}
+
 export function leadingModel<Option extends { provider: string; id: AgentModelId }>(
   provider: AgentProviderId,
   models: readonly Option[],
@@ -549,6 +582,8 @@ export function leadingModel<Option extends { provider: string; id: AgentModelId
   const family = agentProviderDescriptor(provider).newAgentModelFamily;
   if (!family) return undefined;
   const own = models.filter((option) => option.provider === provider);
+  const newest = provider === "claude" ? newestOpus(own) : undefined;
+  if (newest) return newest;
   return (
     own.find((option) => option.id === family.model) ??
     own.find((option) => option.id.startsWith(`${family.model}[`)) ??

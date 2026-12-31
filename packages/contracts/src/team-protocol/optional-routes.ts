@@ -5,8 +5,10 @@ import { AGENT_ACCESS_CODECS } from "./agent-access-v1";
 import { AGENT_ACTIVE_QUEUES_CODECS } from "./agent-active-queues-v1";
 import { AGENT_ADMIN_CODECS } from "./agent-admin-v1";
 import { AGENT_ARCHIVED_THREADS_CODECS } from "./agent-archived-threads-v1";
+import { AGENT_BACKGROUND_STOP_CODECS } from "./agent-background-stop-v1";
 import { AGENT_BACKUP_MODELS_CODECS } from "./agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_CODECS } from "./agent-builtin-memory-v1";
+import { AGENT_CHECKER_CODECS } from "./agent-checker-v1";
 import { AGENT_COLORS_CODECS } from "./agent-colors-v1";
 import { AGENT_DEFAULTS_CODECS } from "./agent-defaults-v1";
 import { AGENT_FAST_MODE_CODECS } from "./agent-fast-mode-v1";
@@ -54,6 +56,7 @@ import { BROWSER_SWITCH_CODECS } from "./browser-switch-v1";
 import { BROWSER_TAB_LIMIT_CODECS } from "./browser-tab-limit-v1";
 import { BROWSER_TEACH_CODECS } from "./browser-teach-v1";
 import { BROWSER_USER_CONTROL_CODECS } from "./browser-user-control-v1";
+import { BROWSER_VIEW_FILES_CODECS } from "./browser-view-files-v1";
 import { BROWSING_MEMORY_CODECS } from "./browsing-memory-v1";
 import { CACHE_EXPIRY_COMPACTION_CODECS } from "./cache-expiry-compaction-v1";
 import { CHANNEL_COMPACT_AVAILABILITY_CODECS } from "./channel-compact-availability-v1";
@@ -63,6 +66,7 @@ import { CHAT_EMAIL_INVITES_CODECS } from "./chat-email-invites-v1";
 import { CHAT_GUESTS_CODECS } from "./chat-guests-v1";
 import { CHAT_HISTORY_CODECS } from "./chat-history-v1";
 import { CHAT_INVITATIONS_CODECS } from "./chat-invitations-v1";
+import { CHAT_REWIND_CODECS } from "./chat-rewind-v1";
 import { CLAUDE_CHROME_CODECS } from "./claude-chrome-v1";
 import { CLAUDE_COMPACT_WINDOW_CODECS } from "./claude-compact-window-v1";
 import { CLAUDE_USER_SETUP_CODECS } from "./claude-user-setup-v1";
@@ -126,10 +130,12 @@ import { MODEL_VISIBILITY_KEPT_CODECS } from "./model-visibility-kept-v1";
 import { MODEL_VISIBILITY_CODECS } from "./model-visibility-v1";
 import { ONEPASSWORD_CONNECTOR_CODECS } from "./onepassword-connector-v1";
 import { PASSWORD_MANAGERS_CODECS } from "./password-managers-v1";
+import { PEER_AGENTS_CODECS } from "./peer-agents-v1";
 import { PENDING_APPROVAL_CODECS } from "./pending-approval-v1";
 import { PENDING_PROMPTS_CODECS } from "./pending-prompts-v1";
 import { PHONE_FEEDBACK_CODECS } from "./phone-feedback-v1";
 import { PROJECT_SCAFFOLD_CODECS } from "./project-scaffold-v1";
+import { PROJECT_SHARING_CODECS } from "./project-sharing-v1";
 import { PROJECTS_V1_CODECS } from "./projects-v1";
 import { PROMPT_CACHE_TTL_CODECS } from "./prompt-cache-ttl-v1";
 import { PROVIDER_ACCOUNT_CODE_CODECS } from "./provider-account-code-v1";
@@ -138,6 +144,7 @@ import { PROVIDER_ACCOUNT_MODELS_CODECS } from "./provider-account-models-v1";
 import { PROVIDER_ACCOUNT_POOL_CODECS } from "./provider-account-pool-v1";
 import { PROVIDER_ACCOUNT_RELAY_CODECS } from "./provider-account-relay-v1";
 import { PROVIDER_ACCOUNT_RELAY_V2_CODECS } from "./provider-account-relay-v2";
+import { PROVIDER_ACCOUNT_USE_CODECS } from "./provider-account-use-v1";
 import { PROVIDER_ACCOUNTS_CODECS } from "./provider-accounts-v1";
 import { PROVIDER_DEFAULT_CODECS } from "./provider-default-v1";
 import { PROVIDER_DETECTION_CODECS } from "./provider-detection-v1";
@@ -158,6 +165,8 @@ import { PROVIDERS_V8_CODECS } from "./providers-v8";
 import { PUSH_NOTIFICATION_THREADS_CODECS } from "./push-notification-threads-v1";
 import { ANDROID_PUSH_NOTIFICATIONS_CODECS } from "./push-notifications-android-v1";
 import { PUSH_NOTIFICATIONS_CODECS } from "./push-notifications-v1";
+import { REMOTE_DEV_SERVERS_CODECS } from "./remote-dev-servers-v1";
+import { REMOTE_TERMINALS_CODECS } from "./remote-terminals-v1";
 import { REPLIES_CODECS } from "./replies-v1";
 import { ROUTINE_FLOW_STOP_CODECS } from "./routine-flow-stop-v1";
 import { ROUTINE_FLOWS_CODECS } from "./routine-flows-v1";
@@ -245,6 +254,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...ADVANCED_FEATURES_CODECS,
   ...HOST_VOICE_MODEL_CODECS,
   ...HOST_SIGNAL_HOME_CODECS,
+  ...PEER_AGENTS_CODECS,
   ...HOST_TURN_LIMITS_CODECS,
   ...HOST_PERSONALITY_CODECS,
   ...HOST_KEY_ROTATION_CODECS,
@@ -320,6 +330,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...PROVIDER_INSTANCES_CODECS,
   ...PROVIDER_ACCOUNT_MODELS_CODECS,
   ...PROVIDER_ACCOUNT_POOL_CODECS,
+  ...PROVIDER_ACCOUNT_USE_CODECS,
   ...PROVIDER_ACCOUNT_KEYS_CODECS,
   ...PROVIDER_ACCOUNT_CODE_CODECS,
   ...GITHUB_SKILLS_CODECS,
@@ -389,6 +400,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...BROWSER_HTTP_SIGN_IN_CODECS,
   ...BROWSER_SIGN_IN_CODECS,
   ...BROWSER_SIGN_IN_STORAGE_CODECS,
+  ...BROWSER_VIEW_FILES_CODECS,
   ...AGENT_TASKS_CODECS,
   ...AGENT_THREADS_CODECS,
   ...AGENT_THREAD_READS_CODECS,
@@ -397,6 +409,11 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...AGENT_THREAD_BRANCHES_CODECS,
   ...AGENT_THREAD_PAGES_CODECS,
   ...SIDE_QUESTION_CODECS,
+  ...AGENT_CHECKER_CODECS,
+  ...CHAT_REWIND_CODECS,
+  ...AGENT_BACKGROUND_STOP_CODECS,
+  ...REMOTE_TERMINALS_CODECS,
+  ...REMOTE_DEV_SERVERS_CODECS,
   ...LIVE_VOICE_CODECS,
   ...LIVE_VOICE_ACCOUNT_CODECS,
   ...VOICE_TRANSCRIPTION_CODECS,
@@ -433,6 +450,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...CHAT_GUESTS_CODECS,
   ...CHAT_INVITATIONS_CODECS,
   ...VISITING_AGENTS_CODECS,
+  ...PROJECT_SHARING_CODECS,
   ...SLASH_COMMANDS_CODECS,
   ...EXPLORER_CODECS,
   ...REPLIES_CODECS,

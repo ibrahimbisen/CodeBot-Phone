@@ -1,4 +1,5 @@
 import { INPUT_LIMITS } from "./input-limits";
+import { type AgentLook, decodeAgentLook } from "./ipc-agent-identity";
 import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { decodeRecord } from "./ipc-decoding";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
@@ -7,12 +8,14 @@ export const VISITING_AGENT_PREFIX = "visiting:";
 export const VISITING_AGENT_STATES = ["ready", "working", "offline", "limit", "paused", "failed"] as const;
 export const VISITING_AGENT_PROVIDERS = ["claude", "codex"] as const;
 export const VISITING_AGENTS_LIMIT = 8;
+export const VISITING_AGENTS_OF_PERSON = 3;
 export const VISITING_AGENT_DAILY_LIMIT = 40;
 export const VISITING_AGENT_DAILY_LIMIT_MAX = 200;
 export const VISITING_AGENT_BRIEF_LIMIT = 2_000;
 export const VISITING_AGENT_NAME_LIMIT = 120;
 const TRUSTED_LIMIT = 200;
 const WAITING_LIMIT = 100;
+const FORMER_LIMIT = 32;
 
 export type VisitingAgentState = (typeof VISITING_AGENT_STATES)[number];
 
@@ -31,6 +34,7 @@ export interface VisitingAgent {
   ownerName: string;
   state: VisitingAgentState;
   waiting: number;
+  look?: AgentLook;
   mine?: OwnVisitingAgent;
 }
 
@@ -39,6 +43,7 @@ export interface VisitingAgents {
   canTrust: boolean;
   trusted: string[];
   agents: VisitingAgent[];
+  former?: { agentId: string; look: AgentLook }[];
 }
 
 export type VisitingAgentsInput =
@@ -85,6 +90,20 @@ function decodeOwn(value: unknown): OwnVisitingAgent | null {
   };
 }
 
+/** The only picture another person can give: the one that the computer of the chat keeps for their agent. */
+const SHARED_PICTURE = /^codebot-(?:avatar:\/\/agent|remote-avatar:\/\/[^/?#]+)\/visiting%3A[0-9a-f-]+\?/iu;
+
+function decodeSharedLook(value: unknown): AgentLook | null {
+  const look = decodeAgentLook(value);
+  if (look?.avatarUrl && !SHARED_PICTURE.test(look.avatarUrl)) delete look.avatarUrl;
+  return look;
+}
+
+function decodeFormer(value: unknown): { agentId: string; look: AgentLook }[] {
+  const look = decodeSharedLook(value);
+  return look && isDynamicRecord(value) && isIdentifier(value.agentId) ? [{ agentId: value.agentId, look }] : [];
+}
+
 function decodeAgent(value: unknown): VisitingAgent | null {
   if (
     !isDynamicRecord(value) ||
@@ -98,6 +117,7 @@ function decodeAgent(value: unknown): VisitingAgent | null {
   )
     return null;
   const mine = decodeOwn(value.mine);
+  const look = decodeSharedLook(value);
   return {
     agentId: value.agentId,
     name: value.name,
@@ -105,6 +125,7 @@ function decodeAgent(value: unknown): VisitingAgent | null {
     ownerName: value.ownerName,
     state: value.state,
     waiting: Math.min(value.waiting, WAITING_LIMIT),
+    ...(look ? { look } : {}),
     ...(mine ? { mine } : {}),
   };
 }
@@ -113,7 +134,9 @@ export function decodeVisitingAgents(value: unknown): VisitingAgents {
   const record = decodeRecord(value, "agents of other people");
   const agents = Array.isArray(record.agents) ? record.agents.slice(0, VISITING_AGENTS_LIMIT) : [];
   const trusted = Array.isArray(record.trusted) ? record.trusted.slice(0, TRUSTED_LIMIT) : [];
+  const former = Array.isArray(record.former) ? record.former.slice(0, FORMER_LIMIT).flatMap(decodeFormer) : [];
   return {
+    ...(former.length > 0 ? { former } : {}),
     mayBring: record.mayBring === true,
     canTrust: record.canTrust === true,
     trusted: trusted.filter(isIdentifier),

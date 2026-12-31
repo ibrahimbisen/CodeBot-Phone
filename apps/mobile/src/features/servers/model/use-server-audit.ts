@@ -91,9 +91,19 @@ export function auditLine(entry: ServerAuditEntry, t: MobileText["t"]): AuditPar
           role: show(change.role ? name(change.role) : key(t("mobile.server.roles.everyone"))),
           change: step(level(change.from), level(change.to)),
         });
+      case "terminal-opened":
+        return t("mobile.remoteTools.audit.terminalOpened", { member: show(name(change.member)) });
+      case "terminal-closed":
+        return t("mobile.remoteTools.audit.terminalClosed", { member: show(name(change.member)) });
       // The mobile catalog has no text for a person added to or removed from a group chat yet, so the row stays empty.
       case "chat-person-added":
       case "chat-person-removed":
+      case "project-shared":
+      case "project-share-level":
+      case "project-share-chats":
+      case "project-unshared":
+      case "project-left":
+      case "project-trust":
         return "";
     }
   })();

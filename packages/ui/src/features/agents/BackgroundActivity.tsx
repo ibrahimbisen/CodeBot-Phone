@@ -4,6 +4,8 @@ import type {
   ConversationSubagent,
   SubagentTranscript,
 } from "@codebot/contracts/ipc";
+import type { AppTranslate } from "@codebot/i18n";
+import { UNLISTED_BACKGROUND_KIND } from "@codebot/team-client/background-commands";
 import {
   ArrowLeft,
   Badge,
@@ -26,6 +28,7 @@ import {
 import { useText } from "@codebot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, createUniqueId, For, onCleanup, type ParentProps, Show } from "solid-js";
+import { effortLabelKey } from "../../components/provider-model-options";
 import { RunningSubagents } from "./RunningSubagents";
 import { branchRuns, buildSubagentTree, descendantsOf, type SubagentNode, subagentModelName } from "./subagent-tree";
 
@@ -45,6 +48,8 @@ export interface BackgroundActivityProps {
   onStopSubagents?: ((subagents: readonly ConversationSubagent[]) => Promise<void>) | undefined;
   /** Which subagents can be stopped. The default is those with a `taskId`. */
   canStopSubagent?: ((subagent: ConversationSubagent) => boolean) | undefined;
+  /** Stops one background command. Give it only when the provider can stop one. */
+  onStopProcess?: ((process: AgentBackgroundProcess) => Promise<void>) | undefined;
   /** Reads the saved transcript of a subagent. Give it only when the provider keeps one. */
   readTranscript?: ((subagent: ConversationSubagent) => Promise<SubagentTranscript>) | undefined;
 }
@@ -125,7 +130,7 @@ export function BackgroundActivityPanel(props: BackgroundActivityProps) {
                 icon={<SquareTerminal aria-hidden="true" />}
               >
                 <For each={props.processes} keyed={(process) => process.id}>
-                  {(process) => <ProcessItem process={process()} now={now()} />}
+                  {(process) => <ProcessItem process={process()} now={now()} stop={props.onStopProcess} />}
                 </For>
               </ActivitySection>
             </Show>
@@ -276,6 +281,11 @@ function parentRow(from: HTMLElement): HTMLElement | undefined {
   return list?.closest("li")?.querySelector<HTMLElement>(ROW_SELECTOR) ?? undefined;
 }
 
+function effortName(t: AppTranslate, effort: string | undefined): string | undefined {
+  const key = effortLabelKey(effort);
+  return key && t(key);
+}
+
 function SubagentTreeItem(props: { node: SubagentNode; context: SubagentTreeContext }) {
   const { t } = useText();
   const duration = useDuration();
@@ -300,7 +310,13 @@ function SubagentTreeItem(props: { node: SubagentNode; context: SubagentTreeCont
     return last ?? (item.status === "stopped" ? state() : "");
   };
   const detail = () =>
-    [subagentModelName(subagent().model), props.context.thread(subagent().id), kind(), activity()]
+    [
+      subagentModelName(subagent().model),
+      effortName(t, subagent().effort),
+      props.context.thread(subagent().id),
+      kind(),
+      activity(),
+    ]
       .filter(Boolean)
       .join(" · ");
   const helpersLabel = () =>
@@ -431,6 +447,7 @@ function SubagentDetails(props: {
   const facts = () =>
     [
       [t("agent.background.model"), subagentModelName(subagent().model)],
+      [t("agent.background.effort"), effortName(t, subagent().effort)],
       [t("agent.background.type"), props.kind],
       [t("agent.background.startedBy"), props.parentTitle],
     ].filter((fact): fact is [string, string] => Boolean(fact[1]));
@@ -669,12 +686,31 @@ function SubagentTranscriptView(props: {
   );
 }
 
-function ProcessItem(props: { process: AgentBackgroundProcess; now: number }) {
+function ProcessItem(props: {
+  process: AgentBackgroundProcess;
+  now: number;
+  stop: ((process: AgentBackgroundProcess) => Promise<void>) | undefined;
+}) {
   const { t } = useText();
+  const [stopping, setStopping] = createSignal(false);
+  const [failure, setFailure] = createSignal("");
+  const stop = async () => {
+    setStopping(true);
+    setFailure("");
+    try {
+      await props.stop?.(props.process);
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error));
+    } finally {
+      setStopping(false);
+    }
+  };
   const duration = useDuration();
   const exitCode = () =>
     props.process.exitCode === null ? null : t("agent.background.exitCode", { code: props.process.exitCode });
-  const title = () => props.process.title || props.process.command || props.process.id;
+  const unlisted = () => props.process.kind === UNLISTED_BACKGROUND_KIND;
+  const title = () =>
+    unlisted() ? t("agent.background.unlistedTitle") : props.process.title || props.process.command || props.process.id;
   const detail = () => {
     const command = props.process.command && props.process.command !== title() ? props.process.command : "";
     return [command, exitCode()].filter(Boolean).join(" · ");
@@ -714,6 +750,29 @@ function ProcessItem(props: { process: AgentBackgroundProcess; now: number }) {
             {(output) => <pre class="background-activity-code background-activity-output">{output()}</pre>}
           </Show>
         </DetailBlock>
+      </Show>
+      <Show when={unlisted()}>
+        <p class="background-activity-text background-activity-muted">{t("agent.background.unlistedNote")}</p>
+      </Show>
+      <Show when={props.stop !== undefined && props.process.status === "running" && !unlisted()}>
+        <div class="background-activity-actions">
+          <Button
+            type="button"
+            variant="destructive-ghost"
+            size="sm"
+            class="background-activity-stop"
+            disabled={stopping()}
+            onClick={() => void stop()}
+          >
+            {stopping() ? t("agent.background.stopping") : t("agent.background.stopCommand")}
+          </Button>
+        </div>
+        <Show when={failure()}>
+          <p class="background-activity-error" role="alert">
+            <TriangleAlert aria-hidden="true" />
+            {t("agent.background.stopCommandFailed", { error: failure() })}
+          </p>
+        </Show>
       </Show>
     </ActivityItem>
   );

@@ -26,7 +26,7 @@ import {
   Plus,
   X,
 } from "@codebot/ui";
-import { createMemo, For, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { createScrollFades } from "../../components/createScrollFades";
 import { QuestionPromptBubble } from "../../components/QuestionPromptBubble";
 import { TypingDots } from "../../components/TypingDots";
@@ -39,7 +39,9 @@ import { UsageLimitAskCard } from "../conversation/BackupModels";
 import { ComposerAttachmentRow, type ComposerPendingImage } from "../conversation/ComposerAttachmentRow";
 import { ComposerEditor, type ComposerPasteResult, type ComposerSelection } from "../conversation/ComposerEditor";
 import { ApprovalCard, BrowserTakeoverCard } from "../conversation/ConversationPrompts";
+import { createClearScreen } from "../conversation/createClearScreen";
 import { createComposerRowsResize } from "../conversation/createComposerRowsResize";
+import { CrossServerMessage, isCrossServerMarker } from "../conversation/cross-server";
 import { MarkdownMessageText } from "../conversation/MarkdownMessageText";
 import { DRAFT_THREAD_ID } from "../conversation/threads/thread-types";
 import { ComposerVoiceControls, type VoicePhase } from "../conversation/VoiceRecordingMorph";
@@ -109,6 +111,19 @@ export function isDockMessage(message: AgentMessage): boolean {
   return message.body.trim().length > 0;
 }
 
+export function isDockDivider(message: AgentMessage): boolean {
+  return message.kind === "action-marker" && message.actionMarker?.kind === "context-reset";
+}
+
+/** A message with an agent on another server: the floating chat shows its label. */
+export function isDockPeerMessage(message: AgentMessage): boolean {
+  return message.actionMarker?.kind === "agent-message" && isCrossServerMarker(message.actionMarker);
+}
+
+export function isDockRow(message: AgentMessage): boolean {
+  return isDockMessage(message) || isDockDivider(message) || isDockPeerMessage(message);
+}
+
 export function isDockVisualReply(message: AgentMessage): boolean {
   return chatVisualReply(message) !== null;
 }
@@ -156,10 +171,23 @@ export function AgentDockChat(props: {
   let log: HTMLDivElement | undefined;
   const fades = createScrollFades();
   onCleanup(() => fades.stop());
-  const messages = createMemo(() => props.chat.messages.filter(isDockMessage).slice(-VISIBLE_MESSAGES));
+  const messages = createMemo(() => props.chat.messages.filter(isDockRow).slice(-VISIBLE_MESSAGES));
   const pending = createMemo(() =>
     props.pending.filter((message) => !pendingMessageDelivered(message, props.chat.messages)),
   );
+  const clearScreen = createClearScreen({
+    chat: () =>
+      `dock:${props.seat.kind === "agent" ? props.seat.agent.id : props.seat.channel.id}:${props.chat.thread?.taskId ?? ""}`,
+    rows: () => messages().map((message) => ({ id: message.id, reset: isDockDivider(message) })),
+    loaded: () => !props.chat.loading,
+    working: () => props.chat.working,
+    rowElement: (_, id) => log?.querySelector(`[data-clear-row="${CSS.escape(id)}"]`),
+    following: () => holdEnd,
+    follow: () => keepAtEnd(),
+    stick: () => {
+      holdEnd = true;
+    },
+  });
   const agentSeat = () => (props.seat.kind === "agent" ? props.seat : undefined);
   const channel = () => (props.seat.kind === "channel" ? props.seat.channel : undefined);
   const name = () => (props.seat.kind === "agent" ? props.seat.agent.name : props.seat.channel.name);
@@ -181,7 +209,15 @@ export function AgentDockChat(props: {
     if (props.chat.thread) return t("conversation.threads.view.placeholder", { name: name() });
     return t("composer.placeholder.message", { name: name() });
   };
+  const peerAuthor = (message: AgentMessage): string | undefined => {
+    const peers = message.exchange?.peers ?? [];
+    const from = peers.find((peer) => peer.id === message.exchange?.senderAgentId);
+    if (from) return t("chat.peer.agentOnServer", { agent: from.name, server: from.server });
+    const to = peers[0];
+    return to && t("chat.peer.toAgentOnServer", { agent: to.name, server: to.server });
+  };
   const author = (message: AgentMessage): string | undefined => {
+    if (message.exchange?.peers?.length) return peerAuthor(message);
     if (!channel() || isOwnDockMessage(message)) return undefined;
     if (message.senderMember) return message.senderMember.name;
     return props.agents.find((agent) => agent.id === message.senderAgentId)?.name;
@@ -195,6 +231,19 @@ export function AgentDockChat(props: {
         ? seated
         : props.agents.find((candidate) => candidate.id === senderId);
     return chatBubbleColor(null, { kind: "agent", agent });
+  };
+  const [openPeerMessages, setOpenPeerMessages] = createSignal<ReadonlySet<string>>(new Set());
+  const togglePeerMessage = (id: string) =>
+    setOpenPeerMessages((open) => {
+      const next = new Set(open);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const peerMarker = (message: AgentMessage) => {
+    const marker = message.actionMarker;
+    if (marker?.kind !== "agent-message" || !isCrossServerMarker(marker)) return undefined;
+    if (message.body.trim() === "" && !message.attachments?.length) return marker;
+    return { ...marker, messageId: message.id, expanded: openPeerMessages().has(message.id) };
   };
   const approval = () => (props.answers ? (props.chat.approval ?? undefined) : undefined);
   const approvalKey = () => {
@@ -325,6 +374,7 @@ export function AgentDockChat(props: {
   }
 
   const sizes = new ResizeObserver(() => {
+    clearScreen.update();
     keepAtEnd();
     fades.measure();
     placeThumb();
@@ -441,6 +491,7 @@ export function AgentDockChat(props: {
         <div
           ref={(element) => {
             log = element;
+            clearScreen.scroller(element);
             fades.bind(element);
             sizes.observe(element);
           }}
@@ -452,7 +503,13 @@ export function AgentDockChat(props: {
           onPointerDown={markInput}
           onTouchStart={markInput}
         >
-          <div class="agent-dock-messages-content" ref={(element) => sizes.observe(element)}>
+          <div
+            class="agent-dock-messages-content"
+            ref={(element) => {
+              sizes.observe(element);
+              clearScreen.content(element);
+            }}
+          >
             <Show
               when={messages().length > 0 || pending().length > 0}
               fallback={
@@ -465,6 +522,44 @@ export function AgentDockChat(props: {
             >
               <For each={messages()}>
                 {(message) => {
+                  if (isDockDivider(message))
+                    return (
+                      <p class="agent-dock-divider" data-clear-row={message.id}>
+                        {t("chat.marker.contextReset")}
+                      </p>
+                    );
+                  const peer = () => peerMarker(message);
+                  if (isDockPeerMessage(message))
+                    return (
+                      <div class="agent-dock-peer" data-clear-row={message.id}>
+                        <Show when={peer()}>
+                          {(marker) => (
+                            <CrossServerMessage
+                              marker={marker()}
+                              agents={props.agents}
+                              onToggle={togglePeerMessage}
+                              text={(_id, frame) =>
+                                frame(
+                                  <>
+                                    <div class="agent-dock-markdown message-markdown">
+                                      <MarkdownMessageText
+                                        body={dockBody(message.body, message.attachments) ?? ""}
+                                        agents={props.agents}
+                                        attachments={message.attachments}
+                                        onSelectAgent={(agentId) => props.onSelectAgent?.(agentId)}
+                                        onOpenAttachment={() => props.onOpenInMain()}
+                                        onOpenLink={(url) => props.onOpenLink?.(url)}
+                                      />
+                                    </div>
+                                    <DockImages images={message.attachments} onOpen={() => props.onOpenInMain()} />
+                                  </>,
+                                )
+                              }
+                            />
+                          )}
+                        </Show>
+                      </div>
+                    );
                   const tint = createMemo(() => agentTint(message));
                   return (
                     <Bubble
@@ -472,6 +567,7 @@ export function AgentDockChat(props: {
                       variant={isOwnDockMessage(message) ? "secondary" : "muted"}
                       class={["agent-dock-bubble", { "message-bubble-colored": tint() !== undefined }]}
                       style={tint() === undefined ? undefined : `--message-chat-color: ${tint()}`}
+                      data-clear-row={message.id}
                       data-error={message.kind === "error" ? "" : undefined}
                     >
                       <BubbleContent>
@@ -629,6 +725,7 @@ export function AgentDockChat(props: {
               </Bubble>
             </Show>
           </div>
+          <div aria-hidden="true" ref={clearScreen.spacer} />
         </div>
         <div class="agent-dock-scroll-thumb" aria-hidden="true" ref={(element) => (thumb = element)} />
       </div>
