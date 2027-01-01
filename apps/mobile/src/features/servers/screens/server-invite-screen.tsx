@@ -14,7 +14,6 @@ import { Alert } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { InviteLinkRows } from "@/features/invitations/components/invite-link-rows";
-import { shareableInviteUrl } from "@/features/links/model/invite-link";
 import { ServerAppInvite, useServerPeople } from "@/features/servers/components/server-app-invite";
 import { SERVER_ROLE_KEYS, SERVER_ROLE_LABEL_KEYS } from "@/features/servers/model/server-role";
 import { useServerMembers } from "@/features/servers/model/use-server-members";
@@ -243,10 +242,10 @@ export function ServerInviteScreen() {
               ellipsizeMode="middle"
               className="text-grouped-secondary"
             >
-              {shareableInviteUrl(created.inviteUrl)}
+              {created.inviteUrl}
             </Typography.Paragraph>
           </SettingsRow>
-          <InviteLinkRows url={shareableInviteUrl(created.inviteUrl)} disabled={inviteUsed} />
+          <InviteLinkRows url={created.inviteUrl} disabled={inviteUsed} />
         </SettingsSection>
       ) : createdNote ? (
         <SettingsNote>{createdNote}</SettingsNote>

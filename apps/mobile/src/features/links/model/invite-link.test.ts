@@ -9,7 +9,7 @@ const FINGERPRINT = "f".repeat(43);
 const TOKEN = "t".repeat(43);
 const FIELDS = `server=${SERVER}&fingerprint=${FINGERPRINT}&invite=${TOKEN}`;
 const WEB = `${SERVICE}/join#${FIELDS}`;
-const APP = `codebot://join?${new URLSearchParams({ api: SERVICE, server: SERVER, fingerprint: FINGERPRINT, invite: TOKEN })}`;
+const APP = `codebot://join?${new URLSearchParams({ api: `${SERVICE}/`, server: SERVER, fingerprint: FINGERPRINT, invite: TOKEN })}`;
 
 function opened(path: string) {
   const route = redirectIncomingLink(path, true) ?? "";
