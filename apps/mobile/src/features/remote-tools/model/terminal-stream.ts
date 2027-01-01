@@ -31,6 +31,7 @@ export interface TerminalStreamEvents {
   onGap: () => void;
   onLink: (link: "connected" | "reconnecting") => void;
   onEnd: (end: RemoteTerminalEnd) => void;
+  onRefused: () => void;
 }
 
 export type TerminalStream = Pick<RemoteTerminalClient, "terminal" | "write" | "resize" | "shown" | "detach" | "close">;
@@ -62,6 +63,7 @@ function options(
   let catchingUp = attached;
   let kept = attached;
   let afterBreak = false;
+  let heldLoss = false;
   return {
     calls: {
       ...calls,
@@ -71,7 +73,12 @@ function options(
         await gate.whenOpen();
         const quick = afterBreak;
         afterBreak = true;
-        const output = await calls.read(quick ? { ...input, waitMs: 0 } : input);
+        const output = await calls.read(quick ? { ...input, waitMs: 0 } : input).catch((error: unknown) => {
+          if (heldLoss) events.onLink("reconnecting");
+          heldLoss = false;
+          throw error;
+        });
+        heldLoss = false;
         afterBreak = false;
         kept = catchingUp;
         if (output.next - output.from < FULL_ANSWER_BYTES) catchingUp = false;
@@ -81,7 +88,12 @@ function options(
     failure: (error) => (error instanceof HostCallError ? remoteTerminalFailure(error.status) : "closed"),
     onData: (data) => events.onData(data, kept),
     onGap: events.onGap,
-    onLost: (lost) => events.onLink(lost ? "reconnecting" : "connected"),
+    onLost: (lost) => {
+      // A terminal that no screen shows reads nothing. That is not a lost connection.
+      heldLoss = lost && !gate.isOpen;
+      if (!heldLoss) events.onLink(lost ? "reconnecting" : "connected");
+    },
+    onRefused: events.onRefused,
     onEnd: events.onEnd,
     wait: gate.pause,
     createKey,

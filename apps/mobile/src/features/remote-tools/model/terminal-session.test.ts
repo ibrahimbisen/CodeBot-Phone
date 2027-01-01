@@ -228,3 +228,32 @@ test("sends the size of the screen when it changes", async () => {
     { id: "t1", cols: 140, rows: 12 },
   ]);
 });
+
+test("a terminal that no screen shows does not lose its connection", async () => {
+  vi.useFakeTimers();
+  try {
+    const terminal = session();
+    await terminal.start(SIZE);
+    await vi.advanceTimersByTimeAsync(0);
+    terminal.hide(screen);
+    host.print("$ ");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(terminal.state().link).toBe("connected");
+    terminal.show(screen);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(terminal.state().link).toBe("connected");
+    expect(terminal.write("ls\r")).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("says that text is too long, and takes input after it", async () => {
+  const terminal = session();
+  await terminal.start(SIZE);
+  await settle();
+  expect(terminal.write("x".repeat(1024 * 1024 + 1))).toBe(false);
+  expect(terminal.inputTooLong).toBe(true);
+  expect(terminal.write("ls\r")).toBe(true);
+  expect(terminal.inputTooLong).toBe(false);
+});

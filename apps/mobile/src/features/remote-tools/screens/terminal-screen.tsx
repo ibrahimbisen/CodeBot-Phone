@@ -90,7 +90,9 @@ export function TerminalScreen() {
       return true;
     }
     void haptics.notification("warning");
-    setNotice(t("mobile.remoteTools.terminal.notSent"));
+    setNotice(
+      t(session?.inputTooLong ? "mobile.remoteTools.terminal.pasteTooLong" : "mobile.remoteTools.terminal.notSent"),
+    );
     return false;
   };
   const [keyboard] = useState(() => new TerminalKeyboard((data) => send.current(data)));

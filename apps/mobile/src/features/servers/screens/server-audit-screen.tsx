@@ -70,6 +70,9 @@ function changeMark(change: ServerAuditChange): { Icon: typeof Crown; tone: Tone
       return { Icon: KeyRound, tone: "accent" };
     case "terminal-opened":
     case "terminal-closed":
+    case "dev-server-started":
+    case "dev-server-restarted":
+    case "project-scripts-saved":
       return { Icon: SquareTerminal, tone: "accent" };
   }
 }

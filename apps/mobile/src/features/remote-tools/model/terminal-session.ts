@@ -56,6 +56,7 @@ export class TerminalSession {
   #starting = false;
   #dropped = false;
   #lost = false;
+  #tooLong = false;
   #online: boolean;
   #foreground: boolean;
   #view: TerminalView | null = null;
@@ -112,9 +113,15 @@ export class TerminalSession {
   /** False when the terminal takes no input: a command that waits for the connection would run without a sign. */
   write = (data: string): boolean => {
     if (this.#state.link !== "connected" || !this.#stream) return false;
-    this.#stream.write(data);
-    return true;
+    const taken = this.#stream.write(data);
+    if (taken) this.#tooLong = false;
+    return taken;
   };
+
+  /** The last input was refused because too much text waits for the host. */
+  get inputTooLong(): boolean {
+    return this.#tooLong;
+  }
 
   resize(size: TerminalSize): void {
     if (this.#size?.cols === size.cols && this.#size.rows === size.rows) return;
@@ -187,6 +194,9 @@ export class TerminalSession {
       onLink: (link) => {
         this.#lost = link === "reconnecting";
         this.#updateLink();
+      },
+      onRefused: () => {
+        this.#tooLong = true;
       },
       onEnd: (end) => this.#set({ end, link: "ended" }),
     };

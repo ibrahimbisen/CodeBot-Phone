@@ -95,7 +95,7 @@ export function auditLine(entry: ServerAuditEntry, t: MobileText["t"]): AuditPar
         return t("mobile.remoteTools.audit.terminalOpened", { member: show(name(change.member)) });
       case "terminal-closed":
         return t("mobile.remoteTools.audit.terminalClosed", { member: show(name(change.member)) });
-      // The mobile catalog has no text for a person added to or removed from a group chat yet, so the row stays empty.
+      // The mobile catalog has no text for these changes yet, so the list leaves them out.
       case "chat-person-added":
       case "chat-person-removed":
       case "project-shared":
@@ -104,6 +104,9 @@ export function auditLine(entry: ServerAuditEntry, t: MobileText["t"]): AuditPar
       case "project-unshared":
       case "project-left":
       case "project-trust":
+      case "dev-server-started":
+      case "dev-server-restarted":
+      case "project-scripts-saved":
         return "";
     }
   })();
