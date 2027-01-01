@@ -21,6 +21,7 @@ import { UpdateRequiredOverlay } from "@/features/app-update/components/update-r
 import { DevelopmentConnectLinkHandler } from "@/features/auth/components/development-connect-link-handler";
 import { MobileSessionProvider, useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { backgroundRefreshNative } from "@/features/background-refresh/background-refresh-native";
+import { useKeptInvitation } from "@/features/links/model/use-kept-invitation";
 import { loadOnboardingProgress } from "@/features/onboarding/model/onboarding-progress";
 import { resetNotificationAvatars } from "@/features/push-notifications/notification-avatars";
 import { installNotificationHandler } from "@/features/push-notifications/use-notification-taps";
@@ -101,6 +102,7 @@ function RootNavigator() {
   const motionReady = useMotionPreferences((state) => state.ready);
   const preferencesReady = appearanceReady && motionReady;
   const busy = loading || !preferencesReady;
+  useKeptInvitation(!busy, Boolean(session));
   const { covered, nativeHidden, reportArtwork, reportContentReady } = useSplashGate(
     busy,
     nativeSplash,

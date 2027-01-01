@@ -15,6 +15,7 @@ import { SignInScreen } from "@/features/auth/screens/sign-in-screen";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { forgetIncomingLink, pendingSignInLinkId, readIncomingLink } from "../model/incoming-links";
+import { keptInvitation } from "../model/kept-invitation-storage";
 
 export function IncomingLinkScreen() {
   const { request } = useLocalSearchParams<{ request?: string }>();
@@ -38,6 +39,9 @@ function IncomingLinkContent({ request }: { request?: string }) {
   const opened = useRef(false);
   const signedIn = Boolean(session);
   useEffect(() => {
+    if (link.kind === "invite" && !signedIn) void keptInvitation.keep(link.url);
+  }, [link, signedIn]);
+  useEffect(() => {
     if (link.kind !== "template" || !signedIn || opened.current) return;
     opened.current = true;
     router.dismissTo("/connected");
@@ -55,6 +59,7 @@ function IncomingLinkContent({ request }: { request?: string }) {
   function close() {
     if (locked.current) return;
     forgetIncomingLink(request);
+    if (link.kind === "invite") void keptInvitation.forget(link.url);
     router.replace(session ? "/connected" : "/");
   }
 
@@ -86,7 +91,7 @@ function IncomingLinkContent({ request }: { request?: string }) {
         notice={{
           icon: UserPlus,
           title: t("mobile.link.invite.signInTitle"),
-          description: t("mobile.auth.signIn.subtitle"),
+          description: t("mobile.link.invite.signInDescription"),
           cancelLabel: t("mobile.link.invite.cancel"),
           onCancel: close,
         }}

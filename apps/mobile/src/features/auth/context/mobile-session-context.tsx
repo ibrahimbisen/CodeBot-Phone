@@ -25,6 +25,7 @@ import {
 import { deleteComposerDrafts, openComposerDrafts } from "@/features/chat/model/composer-drafts";
 import { deleteLocationAlwaysAllowed } from "@/features/chat/model/location-always-allowed";
 import { deleteSideQuestions } from "@/features/chat/model/side-questions";
+import { keptInvitation } from "@/features/links/model/kept-invitation-storage";
 import { deleteAgentBackdrops } from "@/features/settings/model/chat-backdrop";
 import { deleteAgentAvatars } from "@/features/workspace/model/agent-avatar-cache";
 import { type QueryScope, queryKeys } from "@/features/workspace/model/query-keys";
@@ -73,7 +74,10 @@ export function MobileSessionProvider({ children }: PropsWithChildren) {
       deleteSideQuestions();
     }
     openComposerDrafts(session ? `${session.apiUrl}:${session.user.id}` : null);
-    if (sessionRef.current && !session) deletePhoneCopy();
+    if (sessionRef.current && !session) {
+      deletePhoneCopy();
+      void keptInvitation.forget();
+    }
     sessionRef.current = session;
     setSessionState(session);
   }, []);

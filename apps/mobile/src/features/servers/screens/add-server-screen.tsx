@@ -18,6 +18,7 @@ import { AppState, Keyboard, Pressable, View } from "react-native";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { invitedChatName, isInvitedChatHost } from "@/features/invited-chats/model/invited-chat";
 import { type InviteRead, readInvite } from "@/features/links/model/invite-link";
+import { isFinalRefusal } from "@/features/links/model/kept-invitation";
 import { LocalServerOptions, type LocalServerPathname } from "@/features/servers/components/local-server-options";
 import { SERVER_ROLE_KEYS } from "@/features/servers/model/server-role";
 import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
@@ -43,11 +44,14 @@ function refusedLink(text: string, read: InviteRead): UserErrorDetails | null {
 
 function describeInvite(
   preview: RemoteInvitePreview,
-  chatOnly: boolean,
+  chat: string | null,
   t: MobileTranslate,
   format: AppFormat,
 ): string {
-  if (chatOnly) return t("chat-invitations.people.badge");
+  if (chat !== null)
+    return preview.fromName
+      ? t("chat-invitations.page.invites", { name: preview.fromName, chat })
+      : t("chat-invitations.people.badge");
   if (preview.permanent) return t("mobile.server.invite.noExpiry", { role: t(SERVER_ROLE_KEYS[preview.role]) });
   const expires = format.date(new Date(preview.expiresAt), {
     day: "numeric",
@@ -59,12 +63,15 @@ function describeInvite(
 
 export function AddServerScreen({
   initialInvite = "",
+  onInviteSettled,
   onJoined,
   scanHref = "/add-server/scan",
   underHeader = false,
   localServerPathname,
 }: {
   initialInvite?: string;
+  /** The link was used, or the service refused it for good. */
+  onInviteSettled?: () => void;
   onJoined?: () => void;
   scanHref?: Href;
   underHeader?: boolean;
@@ -88,7 +95,7 @@ export function AddServerScreen({
   const [previewing, setPreviewing] = useState(false);
   const invitedChat =
     preview && isInvitedChatHost({ name: preview.hostName, role: preview.role }, undefined)
-      ? invitedChatName(preview.hostName)
+      ? (preview.chatName ?? invitedChatName(preview.hostName))
       : null;
   const [error, setError] = useState<UserErrorDetails | null>(() =>
     refusedLink(initialInvite, readInvite(initialInvite, session?.apiUrl)),
@@ -119,6 +126,7 @@ export function AddServerScreen({
         setPreviewing(false);
       },
       (cause) => {
+        if (isFinalRefusal(cause)) onInviteSettled?.();
         if (!active) return;
         const text = currentText();
         setError(text.errorDetails(cause, text.t("mobile.server.invite.loadFailed")));
@@ -128,7 +136,7 @@ export function AddServerScreen({
     return () => {
       active = false;
     };
-  }, [request, teamDirectory]);
+  }, [request, teamDirectory, onInviteSettled]);
 
   function changeLink(value: string): void {
     const read = readInvite(value, session?.apiUrl);
@@ -146,6 +154,7 @@ export function AddServerScreen({
     setError(null);
     try {
       const serverId = await addRemoteServer({ inviteUrl: reviewedInvite });
+      onInviteSettled?.();
       void haptics.notification("success");
       if (invitedChat !== null) {
         setOpeningChat(serverId);
@@ -153,6 +162,7 @@ export function AddServerScreen({
       }
       setJoinedId(serverId);
     } catch (cause) {
+      if (isFinalRefusal(cause)) onInviteSettled?.();
       setError(errorDetails(cause, t("mobile.server.invite.joinFailed")));
       void haptics.notification("error");
       joinInFlight.current = false;
@@ -262,7 +272,7 @@ export function AddServerScreen({
                 </Typography.Paragraph>
                 <Typography.Paragraph type="body-xs" className="text-text-secondary" numberOfLines={1}>
                   {preview
-                    ? describeInvite(preview, invitedChat !== null, t, format)
+                    ? describeInvite(preview, invitedChat, t, format)
                     : previewing
                       ? t("mobile.server.invite.verifying")
                       : t("mobile.server.invite.verifyRequired")}

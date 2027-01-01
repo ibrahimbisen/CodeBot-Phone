@@ -1,6 +1,7 @@
 import { type Href, router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { forgetIncomingLink, readIncomingLink } from "@/features/links/model/incoming-links";
+import { keptInvitation } from "@/features/links/model/kept-invitation-storage";
 import type { LocalServerPathname } from "@/features/servers/components/local-server-options";
 import { AddServerScreen } from "./add-server-screen";
 
@@ -20,9 +21,15 @@ function Invitation({ request, ...placement }: { request?: string } & SheetPlace
   useEffect(() => {
     forgetIncomingLink(request);
   }, [request]);
+  const kept = link.kind === "invite" ? link.url : null;
+  const forgetKept = useCallback(() => {
+    if (kept !== null) void keptInvitation.forget(kept);
+  }, [kept]);
+  useEffect(() => forgetKept, [forgetKept]);
   return (
     <AddServerScreen
       initialInvite={link.kind === "invite" ? link.url : ""}
+      onInviteSettled={forgetKept}
       onJoined={() => router.dismissTo("/connected")}
       {...placement}
     />
