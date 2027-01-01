@@ -12,6 +12,8 @@ export default function ChannelInfoLayout() {
   return (
     <Stack screenListeners={sheetBackHaptics} screenOptions={sheetStackOptions(background)}>
       <Stack.Screen name="index" options={{ title: t("mobile.channel.route.info") }} />
+      <Stack.Screen name="people" options={{ title: t("chat-invitations.people.title") }} />
+      <Stack.Screen name="people-add" options={{ title: t("chat-invitations.add.title") }} />
       <Stack.Screen name="memories" options={{ title: t("mobile.channel.route.memories") }} />
       <Stack.Screen name="memory" options={{ title: t("mobile.channel.route.memory") }} />
       <Stack.Screen name="routines" options={{ title: t("mobile.channel.route.routines") }} />

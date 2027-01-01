@@ -125,6 +125,7 @@ export const queryKeys = {
   ) => ["channel-image", ...scope, serverId, ...image],
   agentModels: (scope: QueryScope, serverId: string) => ["agent-models", ...scope, serverId],
 
+  peopleDirectory: (scope: QueryScope) => ["people-directory", ...scope],
   serverMembers: (scope: QueryScope, serverId: string) => ["server-members", ...scope, serverId],
   serverInvites: (scope: QueryScope, serverId: string) => ["server-invites", ...scope, serverId],
   ownerTransfer: (scope: QueryScope, serverId: string) => ["owner-transfer", ...scope, serverId],

@@ -237,6 +237,8 @@ import type { MobileBrowserTab } from "@/features/browser/model/browser-tabs";
 import type { BrowserViewBridgeEvent, RemoteBrowserViewSession } from "@/features/browser/model/browser-view-bridge";
 import type { MobileChannelStore } from "@/features/channels/model/channel-store";
 import type { MessageFileTarget } from "@/features/chat/model/message-file-target";
+import type { InvitationService } from "@/features/invitations/api/invitation-service";
+import type { ChatPeoplePort } from "@/features/invitations/model/chat-people";
 import type { InvitationsStore } from "@/features/invitations/model/invitations-store";
 import type { InvitedChatStore } from "@/features/invited-chats/model/invited-chat-store";
 import type { LivePageDocument } from "@/features/live-pages/model/live-pages-wire";
@@ -392,6 +394,8 @@ export interface MobileWorkspaceContextValue {
   channelStore: MobileChannelStore;
   invitedChats: InvitedChatStore;
   invitations: InvitationsStore;
+  invitationService: InvitationService;
+  chatPeoplePort: (serverId: string, channelId: string) => ChatPeoplePort;
   leaveInvitedChat: (serverId: string) => Promise<void>;
   servers: MobileServer[];
   invitedServers: MobileServer[];
@@ -761,6 +765,7 @@ export interface MobileWorkspaceContextValue {
   includeAgentFolder: (input: AgentFolderInput, serverId: string) => Promise<AgentExclusionChange>;
   browseAgentFolders: (agentId: string, path: string | null, serverId: string) => Promise<AgentFolderBrowse>;
   canManageChannelFolders: (serverId: string) => boolean;
+  canManageChannelPeople: (serverId: string) => boolean;
   loadChannelFolders: (channelId: string, serverId: string) => Promise<ChannelFolderList>;
   addChannelFolder: (input: ChannelFolderInput, serverId: string) => Promise<ChannelFolderChange>;
   removeChannelFolder: (input: ChannelFolderInput, serverId: string) => Promise<ChannelFolderChange>;
@@ -1001,6 +1006,7 @@ type ServerCheckKey =
   | "canManageSharedTables"
   | "canManageAgentFolders"
   | "canManageChannelFolders"
+  | "canManageChannelPeople"
   | "canNestSidebarFolders"
   | "canManageAgentAccess"
   | "canManageAgentHostSettings"

@@ -62,7 +62,7 @@ import {
 } from "@codebot/contracts/team-protocol/current";
 import { EVENTS_CAPABILITY } from "@codebot/contracts/team-protocol/events-v1";
 import { FOCUS_USE_CAPABILITY, FOCUS_USE_ROUTES } from "@codebot/contracts/team-protocol/focus-use-v1";
-import { GROUP_CHAT_ROUTES } from "@codebot/contracts/team-protocol/group-chat-v1";
+import { GROUP_CHAT_CAPABILITY, GROUP_CHAT_ROUTES } from "@codebot/contracts/team-protocol/group-chat-v1";
 import { HOST_ADMIN_CAPABILITY } from "@codebot/contracts/team-protocol/host-admin-v1";
 import { HOST_APPEARANCE_CAPABILITY } from "@codebot/contracts/team-protocol/host-appearance-v1";
 import { HOST_KEY_ROTATION_CAPABILITY } from "@codebot/contracts/team-protocol/host-key-rotation-v1";
@@ -200,6 +200,8 @@ import {
   retainLocationAlwaysAllowed,
 } from "@/features/chat/model/location-always-allowed";
 import { deleteServerSideQuestions } from "@/features/chat/model/side-questions";
+import { chatPeoplePort } from "@/features/invitations/api/chat-people-port";
+import { createInvitationService } from "@/features/invitations/api/invitation-service";
 import { InvitationInbox } from "@/features/invitations/components/invitation-inbox";
 import { createInvitationsStore, errorHasCode } from "@/features/invitations/model/invitations-store";
 import { refreshAfterJoin } from "@/features/invitations/model/joined-refresh";
@@ -2214,6 +2216,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     conversationStore.cancelRequests();
     setActiveServerId(serverId);
   };
+  const invitationService = useMemo(
+    () => createInvitationService({ apiUrl: session.apiUrl, token: session.sessionToken, fetch: directoryFetch }),
+    [session.apiUrl, session.sessionToken],
+  );
   const invitations = useMemo(
     () =>
       createInvitationsStore({
@@ -2331,6 +2337,15 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       channelStore,
       invitedChats,
       invitations,
+      invitationService,
+      chatPeoplePort: (serverId, channelId) =>
+        chatPeoplePort({
+          channelId,
+          request: (path, decode, body) => request("POST", path, decode, body, serverId),
+          supports: (capability) => hasCapability(serverCapabilities.current, serverId, capability),
+          revision: () =>
+            channelStore.get(serverId).channels.find((channel) => channel.id === channelId)?.revision ?? 0,
+        }),
       leaveInvitedChat: async (serverId) => {
         const server = invitedServersRef.current.find((candidate) => candidate.id === serverId);
         if (!server) return;
@@ -2939,6 +2954,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     preferenceStore,
     invitedChats,
     invitations,
+    invitationService,
     dropServerState,
   ]);
 
@@ -3103,6 +3119,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         canManageSharedTables: (serverId) => administers(serverId, SHARED_TABLES_CAPABILITY),
         canManageAgentFolders: (serverId) => administers(serverId, AGENT_FOLDERS_CAPABILITY),
         canManageChannelFolders: (serverId) => administers(serverId, CHANNEL_FOLDERS_CAPABILITY),
+        canManageChannelPeople: (serverId) => administers(serverId, GROUP_CHAT_CAPABILITY),
         canNestSidebarFolders: (serverId) => hasCapability(capabilities, serverId, SIDEBAR_FOLDERS_CAPABILITY),
         canManageAgentAccess: (serverId) => administers(serverId, AGENT_ADMIN_CAPABILITY),
         canManageAgentHostSettings: (serverId) => administers(serverId, AGENT_HOST_SETTINGS_CAPABILITY),

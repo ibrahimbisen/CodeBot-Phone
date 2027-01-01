@@ -10,6 +10,7 @@ import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import Crown from "lucide-react-native/icons/crown";
 import Pencil from "lucide-react-native/icons/pencil";
 import Trash2 from "lucide-react-native/icons/trash";
+import UserRound from "lucide-react-native/icons/user-round";
 import Users from "lucide-react-native/icons/users";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Pressable, View } from "react-native";
@@ -100,6 +101,7 @@ function ChannelForm({
   const agents = useMobileWorkspaceSelector((current) => current.agents);
   const role = useMobileWorkspaceSelector((current) => current.servers.find((server) => server.id === serverId)?.role);
   const canManage = role !== "member";
+  const canManagePeople = useMobileWorkspaceSelector((current) => current.canManageChannelPeople(serverId));
   const canManageFolders = useMobileWorkspaceSelector((current) => current.canManageChannelFolders(serverId));
   const { theme } = useUniwind();
   const openAgentPicker = useChannelAgentPicker((state) => state.open);
@@ -313,6 +315,20 @@ function ChannelForm({
           </SettingsRow>
         ) : null}
       </SettingsSection>
+      {!create && channel && !channel.archived && (canManagePeople || channel.people?.length) ? (
+        <SettingsSection>
+          <SettingsRow
+            leading={<RowIcon icon={UserRound} />}
+            value={String(channel.people?.length ?? 0)}
+            disabled={saving || !available}
+            onPress={() =>
+              router.push({ pathname: "/channel-info/[channelId]/people", params: { channelId, serverId } })
+            }
+          >
+            <Typography.Paragraph>{t("chat-invitations.people.title")}</Typography.Paragraph>
+          </SettingsRow>
+        </SettingsSection>
+      ) : null}
       {!create && !channel?.archived ? (
         <SettingsSection>
           <SettingsRow

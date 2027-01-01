@@ -1,18 +1,21 @@
 import { INPUT_LIMITS } from "@codebot/contracts/input-limits";
-import { PERMANENT_INVITE_EXPIRES_AT_MS } from "@codebot/contracts/invite-links";
+import { PERMANENT_INVITE_EXPIRES_AT_MS, selfHostedApiOrigin } from "@codebot/contracts/invite-links";
 import { normalizeEmailAddress } from "@codebot/contracts/validation";
 import { runTeamEffect } from "@codebot/team-client";
-import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import Check from "lucide-react-native/icons/check";
 import Link from "lucide-react-native/icons/link";
 import Mail from "lucide-react-native/icons/mail";
 import Repeat from "lucide-react-native/icons/repeat";
+import UserPlus from "lucide-react-native/icons/user-plus";
 import { useState } from "react";
-import { Alert, Share } from "react-native";
+import { Alert } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
-import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { useMobileSession } from "@/features/auth/context/mobile-session-context";
+import { InviteLinkRows } from "@/features/invitations/components/invite-link-rows";
+import { shareableInviteUrl } from "@/features/links/model/invite-link";
+import { ServerAppInvite, useServerPeople } from "@/features/servers/components/server-app-invite";
 import { SERVER_ROLE_KEYS, SERVER_ROLE_LABEL_KEYS } from "@/features/servers/model/server-role";
 import { useServerMembers } from "@/features/servers/model/use-server-members";
 import {
@@ -25,14 +28,14 @@ import { SettingsPicker } from "@/features/settings/components/settings-controls
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { haptics } from "@/shared/lib/haptics";
-import { isIOS } from "@/shared/lib/platform";
 import { currentText, useText } from "@/shared/lib/text";
 
 const EMAIL_PLACEHOLDER = "name@example.com";
 
-type InviteMethod = "email" | "link" | "permanent";
+type InviteMethod = "app" | "email" | "link" | "permanent";
 
 const METHOD_TEXT = {
+  app: { title: "chat-invitations.server.tab", icon: UserPlus },
   email: { title: "mobile.server.members.email", icon: Mail },
   link: { title: "mobile.server.members.inviteLink", icon: Link },
   permanent: { title: "mobile.server.members.permanentLink", icon: Repeat },
@@ -57,8 +60,20 @@ export function ServerInviteScreen() {
     membersFull,
     action,
     perform,
+    refresh,
   } = useServerMembers(serverId);
-  const [method, setMethod] = useState<InviteMethod>("link");
+  const { session } = useMobileSession();
+  const serverPeople = useServerPeople(serverId, server?.publicKey ?? "", Boolean(server) && canManage, refresh);
+  const { supported } = serverPeople.snapshot;
+  const emailWorks = selfHostedApiOrigin(session?.apiUrl) === undefined;
+  const methods: readonly InviteMethod[] = [
+    ...(supported === false ? [] : (["app"] as const)),
+    ...(emailWorks ? (["email"] as const) : []),
+    "link",
+    "permanent",
+  ];
+  const [chosen, setMethod] = useState<InviteMethod | null>(null);
+  const method = chosen !== null && methods.includes(chosen) ? chosen : (methods[0] ?? "link");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"admin" | "member">("member");
   const [created, setCreated] = useState<{
@@ -67,7 +82,6 @@ export function ServerInviteScreen() {
     expiresAt: number;
     email?: string;
   } | null>(null);
-  const [copied, setCopied] = useState(false);
   if (!server || !canManage)
     return (
       <SettingsContent>
@@ -84,6 +98,7 @@ export function ServerInviteScreen() {
     created &&
       invites.data?.some((invite) => invite.inviteId === created.inviteId && !invite.permanent && invite.usedAt),
   );
+  const memberEmails = new Set(activeMembers?.map((member) => member.email.toLowerCase()));
   const host = { hostId: server.id, devicePublicKey: server.publicKey, name: server.name };
 
   function choose(next: InviteMethod) {
@@ -91,7 +106,6 @@ export function ServerInviteScreen() {
     void haptics.selection();
     setMethod(next);
     setCreated(null);
-    setCopied(false);
     action.reset();
   }
 
@@ -109,26 +123,7 @@ export function ServerInviteScreen() {
           ),
         );
       }
-      setCopied(false);
     });
-  }
-
-  function copy(url: string) {
-    void Clipboard.setStringAsync(url)
-      .then(() => {
-        setCopied(true);
-        void haptics.notification("success");
-      })
-      .catch((error: unknown) => {
-        void haptics.notification("error");
-        const text = currentText();
-        showFailureAlert(
-          error,
-          "other",
-          text.t("mobile.server.members.copyFailed"),
-          text.t("mobile.server.members.copyFailedBody"),
-        );
-      });
   }
 
   const createdNote = created
@@ -144,7 +139,7 @@ export function ServerInviteScreen() {
   return (
     <SettingsContent>
       <SheetSaveAction
-        dirty={method !== "email" || email.trim() !== ""}
+        dirty={method !== "app" && (method !== "email" || email.trim() !== "")}
         canSave={(method !== "email" || Boolean(normalizedEmail)) && !permanentLimitReached && !membersFull}
         pending={action.isPending}
         label={method === "email" ? t("mobile.server.members.send") : t("mobile.server.members.create")}
@@ -152,7 +147,7 @@ export function ServerInviteScreen() {
         onSave={invite}
       />
       <SettingsSection title={t("mobile.server.members.inviteWith")}>
-        {(["email", "link", "permanent"] as const).map((choice) => {
+        {methods.map((choice) => {
           const Icon = METHOD_TEXT[choice].icon;
           return (
             <SettingsRow
@@ -162,11 +157,13 @@ export function ServerInviteScreen() {
               disclosure={false}
               leading={<Icon size={20} color={muted} strokeWidth={1.75} />}
               supportingText={
-                choice === "email"
-                  ? t("mobile.server.members.emailHint")
-                  : choice === "permanent"
-                    ? t("mobile.server.members.permanentHint", { limit: INPUT_LIMITS.maxPermanentInvites })
-                    : t("mobile.server.members.linkHint")
+                choice === "app"
+                  ? t("chat-invitations.server.hint")
+                  : choice === "email"
+                    ? t("mobile.server.members.emailHint")
+                    : choice === "permanent"
+                      ? t("mobile.server.members.permanentHint", { limit: INPUT_LIMITS.maxPermanentInvites })
+                      : t("mobile.server.members.linkHint")
               }
               trailing={choice === method ? <Check size={18} color={accent} strokeWidth={2} /> : null}
               onPress={() => choose(choice)}
@@ -229,6 +226,9 @@ export function ServerInviteScreen() {
           <Typography.Paragraph>{t("mobile.server.members.role")}</Typography.Paragraph>
         </SettingsRow>
       </SettingsSection>
+      {method === "app" ? (
+        <ServerAppInvite {...serverPeople} memberEmails={memberEmails} role={role} disabled={membersFull} />
+      ) : null}
       {action.error ? (
         <Typography.Paragraph accessibilityRole="alert" className="-mt-4 px-4 text-danger-text" type="body-xs">
           {errorMessage(action.error, t("mobile.server.members.updateFailed"))}
@@ -243,25 +243,10 @@ export function ServerInviteScreen() {
               ellipsizeMode="middle"
               className="text-grouped-secondary"
             >
-              {created.inviteUrl}
+              {shareableInviteUrl(created.inviteUrl)}
             </Typography.Paragraph>
           </SettingsRow>
-          <SettingsRow disclosure={false} disabled={inviteUsed} onPress={() => copy(created.inviteUrl)}>
-            <Typography.Paragraph className="text-accent">
-              {copied ? t("common.copied") : t("mobile.server.members.copyLink")}
-            </Typography.Paragraph>
-          </SettingsRow>
-          <SettingsRow
-            disclosure={false}
-            disabled={inviteUsed}
-            onPress={() =>
-              void Share.share(isIOS ? { url: created.inviteUrl } : { message: created.inviteUrl }).catch(
-                () => undefined,
-              )
-            }
-          >
-            <Typography.Paragraph className="text-accent">{t("mobile.server.members.shareLink")}</Typography.Paragraph>
-          </SettingsRow>
+          <InviteLinkRows url={shareableInviteUrl(created.inviteUrl)} disabled={inviteUsed} />
         </SettingsSection>
       ) : createdNote ? (
         <SettingsNote>{createdNote}</SettingsNote>
