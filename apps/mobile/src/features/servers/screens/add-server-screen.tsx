@@ -1,5 +1,5 @@
-import { type InviteLinkOptions, parseInviteUrl, selfHostedApiOrigin } from "@codebot/contracts/invite-links";
 import type { AppFormat, MobileTranslate } from "@codebot/i18n/mobile";
+import { sourceText as englishText } from "@codebot/i18n/source";
 import { runTeamEffect } from "@codebot/team-client";
 import type { RemoteInvitePreview } from "@codebot/team-client/remote-directory";
 import type { UserErrorDetails } from "@codebot/user-errors";
@@ -16,6 +16,8 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AppState, Keyboard, Pressable, View } from "react-native";
 
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
+import { invitedChatName, isInvitedChatHost } from "@/features/invited-chats/model/invited-chat";
+import { type InviteRead, readInvite } from "@/features/links/model/invite-link";
 import { LocalServerOptions, type LocalServerPathname } from "@/features/servers/components/local-server-options";
 import { SERVER_ROLE_KEYS } from "@/features/servers/model/server-role";
 import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
@@ -28,20 +30,24 @@ import { haptics } from "@/shared/lib/haptics";
 import { isIOS } from "@/shared/lib/platform";
 import { currentText, useText } from "@/shared/lib/text";
 
-const INVITE_PLACEHOLDER = "codebot://join?…";
+const INVITE_PLACEHOLDER = "https://…/join";
 
-function normalizeInviteUrl(value: string, options: InviteLinkOptions): string | null {
-  const invite = value.trim();
-  if (!invite) return null;
-  try {
-    parseInviteUrl(invite, options);
-    return invite;
-  } catch {
-    return null;
-  }
+function refusedLink(text: string, read: InviteRead): UserErrorDetails | null {
+  if (read.kind === "invite" || !text.includes("://")) return null;
+  const message =
+    read.kind === "otherService"
+      ? englishText("error.remote.inviteOtherService")
+      : currentText().t("mobile.link.unavailable.description");
+  return { message, reference: null };
 }
 
-function describeInvite(preview: RemoteInvitePreview, t: MobileTranslate, format: AppFormat): string {
+function describeInvite(
+  preview: RemoteInvitePreview,
+  chatOnly: boolean,
+  t: MobileTranslate,
+  format: AppFormat,
+): string {
+  if (chatOnly) return t("chat-invitations.people.badge");
   if (preview.permanent) return t("mobile.server.invite.noExpiry", { role: t(SERVER_ROLE_KEYS[preview.role]) });
   const expires = format.date(new Date(preview.expiresAt), {
     day: "numeric",
@@ -68,32 +74,43 @@ export function AddServerScreen({
   const [foreground, accentForeground, success] = useThemeColor(["foreground", "accent-foreground", "success"]);
   const { addRemoteServer, servers, invitedServers, teamDirectory } = useMobileWorkspace();
   const { session } = useMobileSession();
-  const inviteLinks = { selfHostedApiOrigin: selfHostedApiOrigin(session?.apiUrl) };
   const [joinedId, setJoinedId] = useState<string | null>(null);
   const joinedServer = useLiveServerRecovery(
     servers.find((server) => server.id === joinedId) ?? invitedServers.find((server) => server.id === joinedId),
   );
   const [inviteLink, setInviteLink] = useState(initialInvite);
   const [request, setRequest] = useState(() => {
-    const url = normalizeInviteUrl(initialInvite, inviteLinks);
-    return url ? { url } : null;
+    const read = readInvite(initialInvite, session?.apiUrl);
+    return read.kind === "invite" ? { url: read.url } : null;
   });
   const reviewedInvite = request?.url ?? null;
   const [preview, setPreview] = useState<RemoteInvitePreview | null>(null);
   const [previewing, setPreviewing] = useState(false);
-  const [error, setError] = useState<UserErrorDetails | null>(null);
+  const invitedChat =
+    preview && isInvitedChatHost({ name: preview.hostName, role: preview.role }, undefined)
+      ? invitedChatName(preview.hostName)
+      : null;
+  const [error, setError] = useState<UserErrorDetails | null>(() =>
+    refusedLink(initialInvite, readInvite(initialInvite, session?.apiUrl)),
+  );
   const [joining, setJoining] = useState(false);
+  const [openingChat, setOpeningChat] = useState<string | null>(null);
   const joinInFlight = useRef(false);
-  usePreventRemove(joining, () => {});
+  usePreventRemove(joining && openingChat === null, () => {});
+  useEffect(() => {
+    if (openingChat === null) return;
+    router.dismissTo("/connected");
+    router.push({ pathname: "/invited-chat/[serverId]", params: { serverId: openingChat } });
+  }, [openingChat]);
 
   useEffect(() => {
     let active = true;
     setPreview(null);
-    setError(null);
     if (!request) {
       setPreviewing(false);
       return;
     }
+    setError(null);
     setPreviewing(true);
     void runTeamEffect(teamDirectory.previewInvite(request.url)).then(
       (value) => {
@@ -114,10 +131,11 @@ export function AddServerScreen({
   }, [request, teamDirectory]);
 
   function changeLink(value: string): void {
-    setInviteLink(value);
-    const url = normalizeInviteUrl(value, inviteLinks);
+    const read = readInvite(value, session?.apiUrl);
+    const url = read.kind === "invite" ? read.url : null;
+    setInviteLink(url ?? value);
     setRequest((current) => (url === null ? null : current?.url === url ? current : { url }));
-    if (url === null) setError(null);
+    if (url === null) setError(refusedLink(value, read));
   }
 
   async function joinServer(): Promise<void> {
@@ -128,8 +146,12 @@ export function AddServerScreen({
     setError(null);
     try {
       const serverId = await addRemoteServer({ inviteUrl: reviewedInvite });
-      setJoinedId(serverId);
       void haptics.notification("success");
+      if (invitedChat !== null) {
+        setOpeningChat(serverId);
+        return;
+      }
+      setJoinedId(serverId);
     } catch (cause) {
       setError(errorDetails(cause, t("mobile.server.invite.joinFailed")));
       void haptics.notification("error");
@@ -168,14 +190,16 @@ export function AddServerScreen({
             ? connected
               ? t("mobile.server.join.connected")
               : t("mobile.server.join.accepted")
-            : t("mobile.server.join.title")}
+            : invitedChat !== null
+              ? t("guest-chat.join.title", { name: invitedChat })
+              : t("mobile.server.join.title")}
         </Typography.Heading>
         <Typography.Paragraph type="body-sm" align="center" className="max-w-80 text-text-secondary">
           {joinedId
             ? connected && joinedServer
               ? t("mobile.server.join.connectedTo", { name: joinedServer.name })
               : joinedStatus(joinedServer?.name, joinStatus)
-            : t("mobile.server.join.description")}
+            : t(invitedChat !== null ? "guest-chat.join.description" : "mobile.server.join.description")}
         </Typography.Paragraph>
         {joinedId && !connected ? (
           <ErrorReference reference={joinedServer?.connectionFailure?.reference} align="center" />
@@ -203,7 +227,7 @@ export function AddServerScreen({
               hideLabel
               inputMode="url"
               label={t("mobile.server.join.inviteLink")}
-              maxLength={500}
+              maxLength={2_000}
               placeholder={INVITE_PLACEHOLDER}
               returnKeyType="go"
               value={inviteLink}
@@ -232,12 +256,13 @@ export function AddServerScreen({
               </View>
               <View className="min-w-0 flex-1 gap-0.5">
                 <Typography.Paragraph weight="semibold" numberOfLines={1}>
-                  {preview?.hostName ??
+                  {invitedChat ??
+                    preview?.hostName ??
                     (previewing ? t("mobile.server.invite.checking") : t("mobile.server.invite.unavailable"))}
                 </Typography.Paragraph>
                 <Typography.Paragraph type="body-xs" className="text-text-secondary" numberOfLines={1}>
                   {preview
-                    ? describeInvite(preview, t, format)
+                    ? describeInvite(preview, invitedChat !== null, t, format)
                     : previewing
                       ? t("mobile.server.invite.verifying")
                       : t("mobile.server.invite.verifyRequired")}
@@ -259,7 +284,9 @@ export function AddServerScreen({
           {!inviteLink.trim() ? null : preview || !reviewedInvite || previewing ? (
             <Button size="lg" isDisabled={!preview || joining || previewing} onPress={() => void joinServer()}>
               <Button.Label className="font-sans font-semibold">
-                {joining ? t("mobile.server.join.joining") : t("mobile.server.join.submit")}
+                {joining
+                  ? t("mobile.server.join.joining")
+                  : t(invitedChat !== null ? "guest-chat.join.button" : "mobile.server.join.submit")}
               </Button.Label>
             </Button>
           ) : (

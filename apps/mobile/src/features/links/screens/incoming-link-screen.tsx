@@ -86,7 +86,7 @@ function IncomingLinkContent({ request }: { request?: string }) {
         notice={{
           icon: UserPlus,
           title: t("mobile.link.invite.signInTitle"),
-          description: t("mobile.link.invite.signInDescription"),
+          description: t("mobile.auth.signIn.subtitle"),
           cancelLabel: t("mobile.link.invite.cancel"),
           onCancel: close,
         }}

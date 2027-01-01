@@ -3,9 +3,9 @@ import {
   createAgentTemplateShareUrl,
   parseAgentTemplateUrl,
 } from "@codebot/contracts/agent-template-links";
-import { parseInviteUrl, selfHostedApiOrigin } from "@codebot/contracts/invite-links";
 import { parseMobileConnectUrl } from "@codebot/contracts/mobile-connect";
 import { createPluginShareUrl, parsePluginUrl } from "@codebot/contracts/plugin-links";
+import { readInvite } from "./invite-link";
 
 export type IncomingLink =
   | { kind: "invite"; url: string }
@@ -15,7 +15,8 @@ export type IncomingLink =
   | { kind: "invalid" };
 
 function parseIncomingLink(value: string): IncomingLink {
-  if (isInviteLink(value)) return { kind: "invite", url: value };
+  const invite = readInvite(value, undefined);
+  if (invite.kind === "invite") return invite;
   try {
     const templateId = parseAgentTemplateUrl(value);
     return { kind: "template", url: createAgentTemplateShareUrl(templateId), templateId };
@@ -29,21 +30,6 @@ function parseIncomingLink(value: string): IncomingLink {
     return { kind: "plugin", url: createPluginShareUrl(parsePluginUrl(value)) };
   } catch {
     return { kind: "invalid" };
-  }
-}
-
-function isInviteLink(value: string): boolean {
-  try {
-    parseInviteUrl(value);
-    return true;
-  } catch {}
-  try {
-    const url = new URL(value);
-    if (url.protocol !== "codebot:") return false;
-    parseInviteUrl(value, { selfHostedApiOrigin: selfHostedApiOrigin(url.searchParams.get("api") ?? undefined) });
-    return true;
-  } catch {
-    return false;
   }
 }
 
@@ -87,7 +73,7 @@ export function redirectIncomingLink(path: string, initial: boolean): string | n
       !url.pathname.startsWith(CODEBOT_AGENT_TEMPLATE_PATH_PREFIX)
     )
       return path;
-    path = url.toString();
+    path = url.pathname === "/join" && url.search ? `codebot://join${url.search}` : url.toString();
   }
   return `/incoming-link?request=${rememberIncomingLink(parseIncomingLink(path))}`;
 }

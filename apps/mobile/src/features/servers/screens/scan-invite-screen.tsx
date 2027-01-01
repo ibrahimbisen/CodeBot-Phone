@@ -1,4 +1,4 @@
-import { parseInviteUrl, selfHostedApiOrigin } from "@codebot/contracts/invite-links";
+import { sourceText } from "@codebot/i18n/source";
 import { router, Stack } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
@@ -7,6 +7,7 @@ import { View } from "react-native";
 import { QrScanner } from "@/features/auth/components/qr-scanner";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { rememberIncomingLink } from "@/features/links/model/incoming-links";
+import { readInvite } from "@/features/links/model/invite-link";
 import { StageBackButton } from "@/shared/components/bloub-stage/stage-back-button";
 import { headerTitleFont } from "@/shared/lib/app-font";
 import { useText } from "@/shared/lib/text";
@@ -26,12 +27,10 @@ export function ScanInviteScreen({
       embedded
       pairing={false}
       onScan={async (data) => {
-        try {
-          parseInviteUrl(data, { selfHostedApiOrigin: selfHostedApiOrigin(session?.apiUrl) });
-        } catch {
-          throw new Error(t("mobile.server.scan.notInvitation"));
-        }
-        const request = rememberIncomingLink({ kind: "invite", url: data });
+        const invite = readInvite(data, session?.apiUrl);
+        if (invite.kind === "otherService") throw new Error(sourceText("error.remote.inviteOtherService"));
+        if (invite.kind === "invalid") throw new Error(t("mobile.server.scan.notInvitation"));
+        const request = rememberIncomingLink(invite);
         router.dismissTo({ pathname: joinPath, params: { request } });
       }}
       renderOverlay={(camera) =>
