@@ -9,6 +9,7 @@ import {
   invitedChatPhase,
   isInvitedChatHost,
   nextInvitedChatRetry,
+  unlistedChatPhase,
 } from "./invited-chat";
 
 const view: ChatGuestView = {
@@ -69,5 +70,13 @@ describe("what the chat shows", () => {
   });
   it("tries again later and later, to 30 seconds", () => {
     expect([undefined, 5_000, 20_000, 30_000].map(nextInvitedChatRetry)).toEqual([5_000, 10_000, 30_000, 30_000]);
+  });
+});
+
+describe("a chat that is not in the list", () => {
+  it("is gone only when the list was read", () => {
+    expect(unlistedChatPhase("loading")).toBe("connecting");
+    expect(unlistedChatPhase("error")).toBe("failed");
+    expect(unlistedChatPhase("ready")).toBe("removed");
   });
 });

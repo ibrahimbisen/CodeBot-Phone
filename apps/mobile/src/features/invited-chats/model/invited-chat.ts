@@ -1,7 +1,7 @@
 import type { ChatGuestView, TeamPerson } from "@codebot/contracts/ipc";
 import { CHAT_GUEST_VIEW_CAPABILITY } from "@codebot/contracts/team-protocol/chat-guests-v1";
 import { sourceText } from "@codebot/i18n/source";
-import type { MobileServer } from "@/features/workspace/model/workspace-types";
+import type { MobileServer, MobileServerDirectoryState } from "@/features/workspace/model/workspace-types";
 
 const INVITED_CHAT_NAME_PREFIX = "Chat: ";
 
@@ -55,6 +55,11 @@ export function invitedChatPhase(
   if (chat.failure) return chat.failure;
   if (chat.view) return "ready";
   return chat.stalled ? "silent" : "connecting";
+}
+
+/** A chat that is not in the list: it is gone only when the list was read. */
+export function unlistedChatPhase(directory: MobileServerDirectoryState): InvitedChatPhase {
+  return directory === "loading" ? "connecting" : directory === "error" ? "failed" : "removed";
 }
 
 export function invitedChatHost(chat: InvitedChat): TeamPerson | null {

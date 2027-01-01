@@ -23,7 +23,7 @@ import { currentText, useText } from "@/shared/lib/text";
 import { InvitedChatAccessory } from "../components/invited-chat-accessory";
 import { useInvitedChat } from "../components/use-invited-chat";
 import { invitedAgentActivities, invitedAgents } from "../model/invited-agent";
-import type { InvitedChatPhase } from "../model/invited-chat";
+import { type InvitedChatPhase, unlistedChatPhase } from "../model/invited-chat";
 
 const RECONNECT_MS = 30_000;
 const NO_STATES: readonly ChannelAgentState[] = [];
@@ -65,7 +65,7 @@ export function InvitedChatScreen() {
 
 function InvitedChat({ serverId }: { serverId: string }) {
   const invited = useInvitedChat(serverId);
-  const loading = useMobileWorkspaceSelector((current) => current.serverDirectoryState === "loading");
+  const unlisted = useMobileWorkspaceSelector((current) => unlistedChatPhase(current.serverDirectoryState));
   const reconnectServer = useMobileWorkspaceSelector((current) => current.reconnectServer);
   const offline = invited?.phase === "offline";
   useEffect(() => {
@@ -73,7 +73,7 @@ function InvitedChat({ serverId }: { serverId: string }) {
     const timer = setInterval(() => void reconnectServer(serverId).catch(() => undefined), RECONNECT_MS);
     return () => clearInterval(timer);
   }, [offline, reconnectServer, serverId]);
-  if (!invited) return <InvitedChatNotice serverId={serverId} phase={loading ? "connecting" : "removed"} name="" />;
+  if (!invited) return <InvitedChatNotice serverId={serverId} phase={unlisted} name="" />;
   const { chat, channel, phase, host } = invited;
   const channelId = chat.view?.channelId;
   if (channelId && channel && (phase === "ready" || phase === "offline" || phase === "connecting"))
@@ -81,15 +81,7 @@ function InvitedChat({ serverId }: { serverId: string }) {
   return <InvitedChatNotice serverId={serverId} phase={phase} name={invited.name} hostName={host?.name} />;
 }
 
-function OpenInvitedChat({
-  serverId,
-  channelId,
-  invited,
-}: {
-  serverId: string;
-  channelId: string;
-  invited: Invited;
-}) {
+function OpenInvitedChat({ serverId, channelId, invited }: { serverId: string; channelId: string; invited: Invited }) {
   const { t } = useText();
   const { server, chat, host, name, phase } = invited;
   const { page } = useChannel(serverId, channelId);
@@ -230,11 +222,7 @@ function InvitedChatNotice({
           <Button.Label>{t("guest-chat.removed.button")}</Button.Label>
         </Button>
       ) : (
-        <Button
-          size="md"
-          variant="secondary"
-          onPress={() => void reconnectServer(serverId).catch(() => undefined)}
-        >
+        <Button size="md" variant="secondary" onPress={() => void reconnectServer(serverId).catch(() => undefined)}>
           <Button.Label>{t("common.tryAgain")}</Button.Label>
         </Button>
       )}

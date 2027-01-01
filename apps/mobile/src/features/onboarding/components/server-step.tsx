@@ -6,6 +6,7 @@ import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Mail from "lucide-react-native/icons/mail";
 import Monitor from "lucide-react-native/icons/monitor";
 import { View } from "react-native";
+import { InvitationCards } from "@/features/invitations/components/invitation-cards";
 import { GlassChoice } from "@/features/onboarding/components/onboarding-glass";
 import { glassAfter, type OnboardingMotion, STAGGER_MS } from "@/features/onboarding/components/onboarding-motion";
 import { StepHeader, StepScroll } from "@/features/onboarding/components/onboarding-parts";
@@ -107,6 +108,9 @@ export function ServerStep({
         body={t("mobile.onboarding.server.body")}
         motion={motion}
       />
+      <View className="-mx-4">
+        <InvitationCards />
+      </View>
       {connecting ? null : (
         <View className="gap-3">
           {options.map((option, index) => (

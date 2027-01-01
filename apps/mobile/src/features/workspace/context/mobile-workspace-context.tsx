@@ -202,6 +202,7 @@ import {
 import { deleteServerSideQuestions } from "@/features/chat/model/side-questions";
 import { InvitationInbox } from "@/features/invitations/components/invitation-inbox";
 import { createInvitationsStore, errorHasCode } from "@/features/invitations/model/invitations-store";
+import { refreshAfterJoin } from "@/features/invitations/model/joined-refresh";
 import { isInvitedChatHost } from "@/features/invited-chats/model/invited-chat";
 import { InvitedChatStore } from "@/features/invited-chats/model/invited-chat-store";
 import { decodeLiveActivityComputer } from "@/features/live-activity/model/live-activity-computer";
@@ -2225,7 +2226,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           accept: async ({ inviteId }) => {
             const { hostId } = await runTeamEffect(directory.acceptChatInvitation(inviteId));
             removedServers.current.delete(hostId);
-            await refreshMemberships().catch(() => undefined);
+            await refreshAfterJoin({
+              refresh: refreshMemberships,
+              listed: () =>
+                [...serversRef.current, ...invitedServersRef.current].some((server) => server.id === hostId),
+            });
             return { serverId: hostId };
           },
           decline: ({ inviteId, block }) => runTeamEffect(directory.declineChatInvitation(inviteId, block)),

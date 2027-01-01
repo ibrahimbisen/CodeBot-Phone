@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useState } from "react";
 
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
+import { onlyInvited } from "@/features/onboarding/model/onboarding-place";
 import { finishOnboarding, useOnboardingProgress } from "@/features/onboarding/model/onboarding-progress";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { devReplayOnboarding } from "@/shared/lib/dev-feature-overrides";
@@ -11,6 +12,7 @@ export function useOnboardingGate(): { active: boolean; finish: () => void } {
   const { session } = useMobileSession();
   const agents = useMobileWorkspaceSelector((current) => current.agents);
   const servers = useMobileWorkspaceSelector((current) => current.servers);
+  const invitedServers = useMobileWorkspaceSelector((current) => current.invitedServers);
   const activeServerId = useMobileWorkspaceSelector((current) => current.activeServer.id);
   const serverDirectoryState = useMobileWorkspaceSelector((current) => current.serverDirectoryState);
   const userId = session?.user.id ?? null;
@@ -40,5 +42,6 @@ export function useOnboardingGate(): { active: boolean; finish: () => void } {
     setDecision("hide");
   }, [userId]);
 
-  return { active: decision === "show" && (!finished || replay), finish };
+  const active = decision === "show" && (!finished || replay) && !onlyInvited(servers, invitedServers);
+  return { active, finish };
 }
